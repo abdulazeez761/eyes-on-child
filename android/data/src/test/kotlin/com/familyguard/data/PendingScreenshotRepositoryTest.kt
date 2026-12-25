@@ -75,6 +75,15 @@ private class InMemoryPendingScreenshotDao : PendingScreenshotDao {
 
     override fun observeCount(): Flow<Int> = flow
 
+    override suspend fun getAll(): List<PendingScreenshotEntity> = items.values.toList()
+
+    override suspend fun deleteAll(): Int {
+        val count = items.size
+        items.clear()
+        flow.value = 0
+        return count
+    }
+
     override suspend fun deleteById(sourceEventId: String): Int {
         val removed = if (items.remove(sourceEventId) != null) 1 else 0
         flow.value = items.size
@@ -119,6 +128,13 @@ private class InMemoryEventDao : EventDao {
         val existing = items[eventId] ?: return 0
         items[eventId] = existing.copy(envelopeJson = envelopeJson)
         return 1
+    }
+
+    override suspend fun deleteAll(): Int {
+        val count = items.size
+        items.clear()
+        flow.value = 0
+        return count
     }
 
     override suspend fun deleteByIds(eventIds: List<String>): Int {

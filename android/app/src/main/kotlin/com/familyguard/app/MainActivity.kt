@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import com.familyguard.domain.model.SyncResult
 import com.familyguard.monitoring.content.AccessibilityStatus
 import com.familyguard.presentation.MainViewModel
 import com.familyguard.presentation.screens.DeviceStatusScreen
@@ -71,10 +72,19 @@ class MainActivity : ComponentActivity() {
                 "${s.contentEventsSeen} ev • ${s.contentScreensScanned} scan • ${s.contentFlaggedCount} flag (${s.contentLastStatus})"
             },
             onTriggerSync = {
-                container.syncCachedContentAsync()
                 WorkScheduler.scheduleAll(this)
                 WorkScheduler.triggerUsageAndHeartbeatNow(this)
                 WorkScheduler.enqueueImmediateSync(this)
+            },
+            onSyncAllNow = {
+                val res = container.syncCoordinator.syncAll()
+                SyncResult(
+                    accepted = res.eventsAccepted,
+                    duplicate = res.eventsDuplicate,
+                    rejected = res.eventsRejected,
+                    failedRetryable = res.failedRetryable,
+                    errorMessage = res.errorMessage,
+                )
             },
             androidVersion = Build.VERSION.SDK_INT,
             appVersion = BuildConfig.VERSION_NAME,

@@ -3,6 +3,7 @@ package com.familyguard.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyguard.domain.model.PairingInput
+import com.familyguard.domain.model.SyncResult
 import com.familyguard.domain.repository.IAuthRepository
 import com.familyguard.domain.repository.IEventRepository
 import com.familyguard.domain.repository.IInstalledAppSnapshotStore
@@ -34,6 +35,7 @@ class MainViewModel(
     private val accessibilityConnectedProvider: () -> Boolean = { false },
     private val contentDiagnosticsProvider: () -> String = { "" },
     private val onTriggerSync: () -> Unit,
+    private val onSyncAllNow: (suspend () -> SyncResult)? = null,
     private val androidVersion: Int,
     private val appVersion: String,
     private val deviceManufacturer: String?,
@@ -47,9 +49,15 @@ class MainViewModel(
         viewModelScope.launch {
             val pendingMediaFlow = pendingScreenshotRepository?.observePendingCount() ?: flowOf(0)
             combine(eventRepository.observePendingCount(), pendingMediaFlow) { events, media ->
-                events + media
-            }.collect { count ->
-                _uiState.update { it.copy(pendingQueueCount = count) }
+                events to media
+            }.collect { (events, media) ->
+                _uiState.update {
+                    it.copy(
+                        pendingQueueCount = events + media,
+                        pendingEventsCount = events,
+                        pendingScreenshotsCount = media,
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -172,8 +180,13 @@ class MainViewModel(
     fun syncNow() {
         _uiState.update { it.copy(isSyncing = true, statusMessage = null, errorMessage = null) }
         viewModelScope.launch {
+            val syncRes = if (onSyncAllNow != null) {
+                onSyncAllNow.invoke()
+            } else {
+                pendingScreenshotRepository?.syncPending()
+                eventRepository.syncPendingBatch()
+            }
             onTriggerSync()
-            val syncRes = eventRepository.syncPendingBatch()
             val summary = usageStatsRepository.getDailyUsageSummary()
             val trackedApps = installedAppSnapshotStore.getAll().size
             _uiState.update {
@@ -186,7 +199,7 @@ class MainViewModel(
                     contentDiagnostics = contentDiagnosticsProvider(),
                     lastSyncAtIso = tokenStore.getLastSyncAtIso(),
                     statusMessage = if (syncRes.failedRetryable) {
-                        "Queued offline (${syncRes.errorMessage ?: "retry scheduled"})."
+                        "Cached offline (${syncRes.errorMessage ?: "waiting for parent backend"})."
                     } else {
                         "Synced: ${syncRes.accepted} accepted, ${syncRes.duplicate} duplicate."
                     },
@@ -200,6 +213,8 @@ class MainViewModel(
         tokenStore.setDisclosureAcknowledged(true)
         viewModelScope.launch {
             installedAppSnapshotStore.clear()
+            pendingScreenshotRepository?.clearAll()
+            eventRepository.clearAll()
         }
         _uiState.update {
             it.copy(

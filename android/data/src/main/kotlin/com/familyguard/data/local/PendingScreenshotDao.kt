@@ -33,6 +33,12 @@ interface PendingScreenshotDao {
     @Query("SELECT COUNT(*) FROM pending_screenshots")
     fun observeCount(): Flow<Int>
 
+    @Query("SELECT * FROM pending_screenshots")
+    suspend fun getAll(): List<PendingScreenshotEntity>
+
+    @Query("DELETE FROM pending_screenshots")
+    suspend fun deleteAll(): Int
+
     @Query("DELETE FROM pending_screenshots WHERE source_event_id = :sourceEventId")
     suspend fun deleteById(sourceEventId: String): Int
 

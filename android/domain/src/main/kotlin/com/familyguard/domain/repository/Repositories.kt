@@ -11,6 +11,7 @@ interface IEventRepository {
     suspend fun syncPendingBatch(batchSize: Int = 50): SyncResult
     suspend fun pruneExpired()
     suspend fun attachScreenshotRef(eventId: String, mediaRef: String): Boolean = false
+    suspend fun clearAll() {}
 
     companion object {
         const val DEFAULT_TTL_MILLIS: Long = 7L * 24L * 60L * 60L * 1000L // 7 days
@@ -29,6 +30,7 @@ interface IPendingScreenshotRepository {
     fun observePendingCount(): Flow<Int>
     suspend fun syncPending(batchSize: Int = 10): com.familyguard.domain.model.PendingScreenshotSyncResult
     suspend fun pruneExpired()
+    suspend fun clearAll() {}
 
     companion object {
         const val DEFAULT_TTL_MILLIS: Long = 48L * 60L * 60L * 1000L // 48 hours

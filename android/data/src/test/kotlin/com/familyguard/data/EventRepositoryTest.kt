@@ -63,6 +63,13 @@ private class FakeEventDao : EventDao {
         return 1
     }
 
+    override suspend fun deleteAll(): Int {
+        val count = items.size
+        items.clear()
+        flow.value = 0
+        return count
+    }
+
     override suspend fun deleteByIds(eventIds: List<String>): Int {
         var removed = 0
         eventIds.forEach { if (items.remove(it) != null) removed++ }

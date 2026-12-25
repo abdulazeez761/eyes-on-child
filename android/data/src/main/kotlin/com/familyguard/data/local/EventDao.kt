@@ -33,6 +33,9 @@ interface EventDao {
     @Query("UPDATE event_queue SET envelope_json = :envelopeJson WHERE event_id = :eventId")
     suspend fun updateEnvelopeJson(eventId: String, envelopeJson: String): Int
 
+    @Query("DELETE FROM event_queue")
+    suspend fun deleteAll(): Int
+
     @Query("DELETE FROM event_queue WHERE event_id IN (:eventIds)")
     suspend fun deleteByIds(eventIds: List<String>): Int
 

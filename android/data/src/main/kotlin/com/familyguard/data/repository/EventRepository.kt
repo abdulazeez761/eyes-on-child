@@ -68,6 +68,11 @@ class EventRepository(
         eventDao.deleteExpired(clockMs())
     }
 
+    override suspend fun clearAll() = syncMutex.withLock {
+        eventDao.deleteAll()
+        Unit
+    }
+
     override suspend fun attachScreenshotRef(eventId: String, mediaRef: String): Boolean = syncMutex.withLock {
         val existing = eventDao.getById(eventId) ?: return@withLock false
         val envelope = runCatching {

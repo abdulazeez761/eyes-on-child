@@ -119,6 +119,13 @@ class PendingScreenshotRepository(
         }
     }
 
+    override suspend fun clearAll() = syncMutex.withLock {
+        dao.getAll().forEach { deleteFile(it.filePath) }
+        dao.deleteAll()
+        storageDir.listFiles()?.forEach { runCatching { it.delete() } }
+        Unit
+    }
+
     override suspend fun syncPending(batchSize: Int): PendingScreenshotSyncResult = syncMutex.withLock {
         val creds = tokenStore.getCredentials()
             ?: return@withLock PendingScreenshotSyncResult(0, 0, failedRetryable = false, errorMessage = "Device not paired")

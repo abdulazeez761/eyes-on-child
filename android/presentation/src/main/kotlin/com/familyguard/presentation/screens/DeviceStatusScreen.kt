@@ -72,7 +72,14 @@ fun DeviceStatusScreen(
                 )
                 StatusRow("Notifications", if (state.notificationsGranted) "Granted" else "Off")
                 StatusRow("Tracked Installed Apps", "${state.trackedAppsCount} app(s)")
-                StatusRow("Offline Queue Pending", "${state.pendingQueueCount} event(s)")
+                StatusRow(
+                    "Offline Queue Pending",
+                    if (state.pendingScreenshotsCount > 0) {
+                        "${state.pendingEventsCount} event(s), ${state.pendingScreenshotsCount} shot(s)"
+                    } else {
+                        "${state.pendingEventsCount} event(s)"
+                    },
+                )
                 StatusRow("Last Successful Sync", state.lastSyncAtIso ?: "Not yet synced")
             }
         }

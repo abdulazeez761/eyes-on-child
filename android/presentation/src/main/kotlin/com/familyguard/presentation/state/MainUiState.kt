@@ -21,6 +21,8 @@ data class MainUiState(
     val screenCaptureActive: Boolean = false,
     val trackedAppsCount: Int = 0,
     val pendingQueueCount: Int = 0,
+    val pendingEventsCount: Int = 0,
+    val pendingScreenshotsCount: Int = 0,
     val lastSyncAtIso: String? = null,
     val todaySummary: UsageSummary? = null,
     val isPairing: Boolean = false,
