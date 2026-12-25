@@ -28,11 +28,13 @@ fun PermissionsScreen(
     accessibilityEnabled: Boolean,
     screenCaptureActive: Boolean,
     notificationsGranted: Boolean,
+    batteryOptimizationIgnored: Boolean = false,
     onOpenUsageAccessSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onStartScreenCapture: () -> Unit,
     onStopScreenCapture: () -> Unit,
     onRequestNotifications: () -> Unit,
+    onOpenBatterySettings: () -> Unit = {},
     onContinue: () -> Unit,
 ) {
     Column(
@@ -78,6 +80,14 @@ fun PermissionsScreen(
             activeActionLabel = "Stop Capture Session",
             onClick = onStartScreenCapture,
             onActiveClick = onStopScreenCapture,
+        )
+
+        PermissionCard(
+            title = "Background Reliability (Battery Optimization)",
+            description = "Prevents aggressive battery managers (such as Honor / Huawei / Samsung) from killing Safety Capture or Content Safety in the background. Set FamilyGuard Child to Unrestricted / Manage manually (Allow auto-launch & run in background).",
+            granted = batteryOptimizationIgnored,
+            buttonLabel = "Open Battery Optimization Settings",
+            onClick = onOpenBatterySettings,
         )
 
         PermissionCard(

@@ -43,6 +43,10 @@ class ScreenCaptureForegroundService : Service() {
 
         val grant = deps.projectionPermissionManager.consumePendingGrant()
         if (grant == null) {
+            if (deps.screenCaptureManager.isCaptureSessionActive()) {
+                Log.i(TAG, "Capture session already active; keeping existing foreground service alive")
+                return START_NOT_STICKY
+            }
             Log.w(TAG, "No pending MediaProjection consent grant; refusing to start service")
             stopSelf()
             return START_NOT_STICKY
@@ -89,13 +93,19 @@ class ScreenCaptureForegroundService : Service() {
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            // Remove previous IMPORTANCE_LOW channel so the new IMPORTANCE_MIN channel takes effect
+            runCatching { nm.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
             if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
                     "Authorized Safety Capture",
-                    NotificationManager.IMPORTANCE_LOW,
+                    NotificationManager.IMPORTANCE_MIN,
                 ).apply {
-                    description = "Visible while user-authorized on-demand screenshot capture is active."
+                    description = "Minimized persistent status required by Android while authorized capture is active."
+                    setShowBadge(false)
+                    enableLights(false)
+                    enableVibration(false)
+                    setSound(null, null)
                 }
                 nm.createNotificationChannel(channel)
             }
@@ -116,16 +126,21 @@ class ScreenCaptureForegroundService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("FamilyGuard Safety Capture Active")
-            .setContentText("Captures a single frame only when suspicious content is flagged.")
+            .setContentText("On-demand screening active. Tap Stop Capture anytime.")
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop Capture", stopPending)
             .build()
     }
 
     companion object {
         private const val TAG = "ScreenCaptureFgs"
-        private const val CHANNEL_ID = "fg_media_projection_channel"
+        private const val LEGACY_CHANNEL_ID = "fg_media_projection_channel"
+        private const val CHANNEL_ID = "fg_media_projection_channel_min"
         private const val NOTIFICATION_ID = 4201
         const val ACTION_START = "com.familyguard.action.START_AUTHORIZED_CAPTURE"
         const val ACTION_STOP = "com.familyguard.action.STOP_AUTHORIZED_CAPTURE"

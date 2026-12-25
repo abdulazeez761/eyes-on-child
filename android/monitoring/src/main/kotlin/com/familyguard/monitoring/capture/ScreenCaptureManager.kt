@@ -102,6 +102,24 @@ class ScreenCaptureManager(
             stopSession()
             cb?.invoke()
         }
+
+        override fun onCapturedContentResize(width: Int, height: Int) {
+            val vd = virtualDisplay ?: return
+            if (width <= 0 || height <= 0) return
+            val (scaledW, scaledH) = ScreenshotProcessor.computeScaledDimensions(
+                width,
+                height,
+                config.maxWidthPx,
+                config.maxHeightPx,
+            )
+            if (scaledW != captureWidth || scaledH != captureHeight) {
+                captureWidth = scaledW
+                captureHeight = scaledH
+                val densityDpi = appContext.resources.displayMetrics.densityDpi.coerceAtLeast(160)
+                runCatching { vd.resize(scaledW, scaledH, densityDpi) }
+                Log.i(TAG, "Resized capture VirtualDisplay to ${scaledW}x$scaledH")
+            }
+        }
     }
 
     /**

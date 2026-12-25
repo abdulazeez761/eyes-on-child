@@ -32,6 +32,7 @@ class MainViewModel(
     private val accessibilityEnabledProvider: () -> Boolean,
     private val screenCaptureActiveProvider: () -> Boolean = { false },
     private val screenCaptureActiveFlow: Flow<Boolean> = emptyFlow(),
+    private val batteryOptimizationIgnoredProvider: () -> Boolean = { false },
     private val accessibilityConnectedProvider: () -> Boolean = { false },
     private val contentDiagnosticsProvider: () -> String = { "" },
     private val onTriggerSync: () -> Unit,
@@ -87,6 +88,7 @@ class MainViewModel(
             accessibilityConnected = accessibilityConnectedProvider(),
             contentDiagnostics = contentDiagnosticsProvider(),
             screenCaptureActive = screenCaptureActiveProvider(),
+            batteryOptimizationIgnored = batteryOptimizationIgnoredProvider(),
             lastSyncAtIso = tokenStore.getLastSyncAtIso(),
         )
     }
@@ -141,18 +143,21 @@ class MainViewModel(
     fun refreshPermissionsAndUsage(notificationsGranted: Boolean) {
         val usageGranted = usageStatsRepository.hasUsageStatsPermission()
         val a11yEnabled = accessibilityEnabledProvider()
-        val captureActive = screenCaptureActiveProvider()
+        val batteryIgnored = batteryOptimizationIgnoredProvider()
         viewModelScope.launch {
             val summary = usageStatsRepository.getDailyUsageSummary()
             val trackedApps = installedAppSnapshotStore.getAll().size
             _uiState.update {
+                // Re-read live capture state AFTER async work so a stale pre-startForegroundService()
+                // snapshot never overwrites an active MediaProjection session back to OFF.
                 it.copy(
                     usageStatsGranted = usageGranted,
                     notificationsGranted = notificationsGranted,
                     accessibilityEnabled = a11yEnabled,
                     accessibilityConnected = accessibilityConnectedProvider(),
                     contentDiagnostics = contentDiagnosticsProvider(),
-                    screenCaptureActive = captureActive,
+                    screenCaptureActive = screenCaptureActiveProvider(),
+                    batteryOptimizationIgnored = batteryIgnored,
                     trackedAppsCount = trackedApps,
                     todaySummary = summary,
                     lastSyncAtIso = tokenStore.getLastSyncAtIso(),

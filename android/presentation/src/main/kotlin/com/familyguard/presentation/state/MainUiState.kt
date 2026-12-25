@@ -19,6 +19,7 @@ data class MainUiState(
     val accessibilityConnected: Boolean = false,
     val contentDiagnostics: String = "",
     val screenCaptureActive: Boolean = false,
+    val batteryOptimizationIgnored: Boolean = false,
     val trackedAppsCount: Int = 0,
     val pendingQueueCount: Int = 0,
     val pendingEventsCount: Int = 0,

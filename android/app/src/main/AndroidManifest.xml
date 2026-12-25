@@ -87,6 +87,7 @@
         <service
             android:name="com.familyguard.services.ScreenCaptureForegroundService"
             android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
+            android:foregroundServiceType="mediaProjection"
+            android:stopWithTask="false" />
     </application>
 </manifest>

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -42,7 +43,7 @@ class MainActivity : ComponentActivity() {
         if (grant != null) {
             ScreenCaptureForegroundService.start(this)
             viewModel.onScreenCaptureStateUpdated(
-                active = true,
+                active = container.screenCaptureManager.isCaptureSessionActive(),
                 message = "Authorized safety screenshot session started.",
             )
         } else {
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
             accessibilityEnabledProvider = { AccessibilityStatus.isContentServiceEnabled(this) },
             screenCaptureActiveProvider = { container.screenCaptureManager.isCaptureSessionActive() },
             screenCaptureActiveFlow = container.projectionPermissionManager.sessionActive,
+            batteryOptimizationIgnoredProvider = { isBatteryOptimizationIgnored() },
             accessibilityConnectedProvider = { container.serviceState.state.value.accessibilityActive },
             contentDiagnosticsProvider = {
                 val s = container.serviceState.state.value
@@ -111,11 +113,13 @@ class MainActivity : ComponentActivity() {
                             accessibilityEnabled = state.accessibilityEnabled,
                             screenCaptureActive = state.screenCaptureActive,
                             notificationsGranted = state.notificationsGranted,
+                            batteryOptimizationIgnored = state.batteryOptimizationIgnored,
                             onOpenUsageAccessSettings = { openUsageAccessSettings() },
                             onOpenAccessibilitySettings = { openAccessibilitySettings() },
                             onStartScreenCapture = { requestAuthorizedScreenCapture() },
                             onStopScreenCapture = { stopAuthorizedScreenCapture() },
                             onRequestNotifications = { requestNotificationPermission() },
+                            onOpenBatterySettings = { openBatteryOptimizationSettings() },
                             onContinue = { viewModel.continueToStatus() },
                         )
                         OnboardingStep.STATUS -> DeviceStatusScreen(
@@ -145,6 +149,18 @@ class MainActivity : ComponentActivity() {
 
     private fun openAccessibilitySettings() {
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    private fun openBatteryOptimizationSettings() {
+        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        runCatching { startActivity(intent) }.onFailure {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    private fun isBatteryOptimizationIgnored(): Boolean {
+        val pm = getSystemService(POWER_SERVICE) as? PowerManager ?: return false
+        return pm.isIgnoringBatteryOptimizations(packageName)
     }
 
     private fun requestAuthorizedScreenCapture() {
