@@ -524,6 +524,17 @@ export function createPgRepositories(pool: pg.Pool): RepositoryBundle {
       const res = await pool.query(query, values);
       return res.rows.map(mapEvent);
     },
+    async listPendingModerationEventIds(limit = 200) {
+      const res = await pool.query(
+        `SELECT event_id FROM events
+         WHERE moderation_status = 'PENDING'
+           AND event_type IN ('TEXT_DETECTED', 'SCREENSHOT_CAPTURED')
+         ORDER BY received_at ASC
+         LIMIT $1`,
+        [limit],
+      );
+      return res.rows.map((r) => String(r.event_id));
+    },
   };
 
   const mapInstalledApp = (row: Record<string, unknown>): InstalledAppRecord => ({

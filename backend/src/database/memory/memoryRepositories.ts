@@ -556,6 +556,17 @@ export function createMemoryRepositories(options?: MemoryRepositoryOptions): Rep
           .slice(offset, offset + params.limit)
           .map((e) => ({ ...e }));
       },
+      async listPendingModerationEventIds(limit = 200) {
+        return [...eventsByEventId.values()]
+          .filter(
+            (e) =>
+              e.moderationStatus === 'PENDING' &&
+              (e.eventType === 'TEXT_DETECTED' || e.eventType === 'SCREENSHOT_CAPTURED'),
+          )
+          .sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime())
+          .slice(0, limit)
+          .map((e) => e.eventId);
+      },
     },
     moderation: {
       async insertResult(input) {

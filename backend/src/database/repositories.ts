@@ -132,6 +132,7 @@ export interface IEventRepository {
     limit: number;
     offset?: number;
   }): Promise<EventRecord[]>;
+  listPendingModerationEventIds(limit?: number): Promise<string[]>;
 }
 
 export interface IModerationRepository {
@@ -243,7 +244,7 @@ export interface IAuditRepository {
 }
 
 export interface RepositoryBundle {
-  storageType: 'postgres' | 'memory';
+  storageType: 'postgres' | 'sqlite' | 'memory';
   auth: IAuthRepository;
   profiles: IProfileRepository;
   devices: IDeviceRepository;
