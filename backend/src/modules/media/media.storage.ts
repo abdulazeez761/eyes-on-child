@@ -50,13 +50,28 @@ export class EncryptedScreenshotStorage {
     if (this.diskDir) {
       await fs.mkdir(this.diskDir, { recursive: true });
       const filePath = path.join(this.diskDir, `${meta.mediaRef}.enc`);
+      const metaPath = path.join(this.diskDir, `${meta.mediaRef}.meta.json`);
       await fs.writeFile(filePath, encrypted);
-      this.entries.set(meta.mediaRef, {
+      const entry: EncryptedEntry = {
         meta,
         ivHex: iv.toString('hex'),
         tagHex: tag.toString('hex'),
         filePath,
-      });
+      };
+      await fs.writeFile(
+        metaPath,
+        JSON.stringify({
+          meta: {
+            ...meta,
+            expiresAt: meta.expiresAt.toISOString(),
+            createdAt: meta.createdAt.toISOString(),
+          },
+          ivHex: entry.ivHex,
+          tagHex: entry.tagHex,
+        }),
+        'utf8',
+      );
+      this.entries.set(meta.mediaRef, entry);
     } else {
       this.entries.set(meta.mediaRef, {
         meta,
@@ -67,12 +82,45 @@ export class EncryptedScreenshotStorage {
     }
   }
 
+  private async loadEntryFromDisk(mediaRef: string): Promise<EncryptedEntry | null> {
+    if (!this.diskDir) return null;
+    const metaPath = path.join(this.diskDir, `${mediaRef}.meta.json`);
+    const filePath = path.join(this.diskDir, `${mediaRef}.enc`);
+    const raw = await fs.readFile(metaPath, 'utf8').catch(() => null);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as {
+        meta: Omit<StoredScreenshotMeta, 'expiresAt' | 'createdAt'> & {
+          expiresAt: string;
+          createdAt: string;
+        };
+        ivHex: string;
+        tagHex: string;
+      };
+      const entry: EncryptedEntry = {
+        meta: {
+          ...parsed.meta,
+          expiresAt: new Date(parsed.meta.expiresAt),
+          createdAt: new Date(parsed.meta.createdAt),
+        },
+        ivHex: parsed.ivHex,
+        tagHex: parsed.tagHex,
+        filePath,
+      };
+      this.entries.set(mediaRef, entry);
+      return entry;
+    } catch {
+      return null;
+    }
+  }
+
   async getMeta(mediaRef: string): Promise<StoredScreenshotMeta | null> {
-    return this.entries.get(mediaRef)?.meta ?? null;
+    const existing = this.entries.get(mediaRef) ?? (await this.loadEntryFromDisk(mediaRef));
+    return existing?.meta ?? null;
   }
 
   async getDecrypted(mediaRef: string): Promise<{ meta: StoredScreenshotMeta; buffer: Buffer } | null> {
-    const entry = this.entries.get(mediaRef);
+    const entry = this.entries.get(mediaRef) ?? (await this.loadEntryFromDisk(mediaRef));
     if (!entry) return null;
 
     const encrypted = entry.filePath
@@ -95,6 +143,10 @@ export class EncryptedScreenshotStorage {
     this.entries.delete(mediaRef);
     if (entry?.filePath) {
       await fs.unlink(entry.filePath).catch(() => undefined);
+    }
+    if (this.diskDir) {
+      await fs.unlink(path.join(this.diskDir, `${mediaRef}.enc`)).catch(() => undefined);
+      await fs.unlink(path.join(this.diskDir, `${mediaRef}.meta.json`)).catch(() => undefined);
     }
   }
 

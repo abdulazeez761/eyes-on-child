@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { generateUuid } from '../../utils/crypto.js';
 import type { RepositoryBundle } from '../repositories.js';
 import type {
@@ -16,11 +18,67 @@ import type {
   UserRecord,
 } from '../types.js';
 
+export interface MemoryRepositoryOptions {
+  persistPath?: string;
+}
+
+const DATE_KEYS = new Set([
+  'createdAt',
+  'updatedAt',
+  'lastHeartbeatAt',
+  'lastSyncAt',
+  'revokedAt',
+  'checkedAt',
+  'installedAt',
+  'uninstalledAt',
+  'eventTimestamp',
+  'receivedAt',
+  'sentAt',
+  'acknowledgedAt',
+  'expiresAt',
+  'usedAt',
+]);
+
+function reviveRecordDates<T extends Record<string, unknown>>(obj: T): T {
+  const copy = { ...obj } as Record<string, unknown>;
+  for (const key of Object.keys(copy)) {
+    const val = copy[key];
+    if (DATE_KEYS.has(key) && typeof val === 'string') {
+      const parsed = new Date(val);
+      if (!Number.isNaN(parsed.getTime())) {
+        copy[key] = parsed;
+      }
+    }
+  }
+  return copy as T;
+}
+
+interface PersistedMemorySnapshot {
+  version: 1;
+  users: [string, UserRecord][];
+  profiles: [string, ChildProfileRecord][];
+  devices: [string, DeviceRecord][];
+  permissions: [string, DevicePermissionRecord][];
+  appUsage: [string, AppUsageRecord][];
+  installedApps: [string, InstalledAppRecord][];
+  eventsByEventId: [string, EventRecord][];
+  moderationResults: ModerationResultRecord[];
+  alerts: AlertRecord[];
+  notificationLogs: NotificationLogRecord[];
+  pushTokens: [string, { userId: string; token: string; platform: string }][];
+  refreshTokens: [string, RefreshTokenRecord][];
+  pairingCodes: [string, PairingCodeRecord][];
+  auditLogs: AuditLogRecord[];
+}
+
 /**
  * Interface-identical in-memory repository used for automated tests
  * and zero-dependency local development (STORAGE_DRIVER=memory).
+ * When `options.persistPath` is provided, state is persisted atomically to disk
+ * so paired devices, credentials, alerts, and events survive backend restarts.
  */
-export function createMemoryRepositories(): RepositoryBundle {
+export function createMemoryRepositories(options?: MemoryRepositoryOptions): RepositoryBundle {
+  const persistPath = options?.persistPath;
   const users = new Map<string, UserRecord>();
   const profiles = new Map<string, ChildProfileRecord>();
   const devices = new Map<string, DeviceRecord>();
@@ -35,6 +93,79 @@ export function createMemoryRepositories(): RepositoryBundle {
   const refreshTokens = new Map<string, RefreshTokenRecord>();
   const pairingCodes = new Map<string, PairingCodeRecord>();
   const auditLogs: AuditLogRecord[] = [];
+
+  if (persistPath && fs.existsSync(persistPath)) {
+    try {
+      const raw = fs.readFileSync(persistPath, 'utf8');
+      const snap = JSON.parse(raw) as Partial<PersistedMemorySnapshot>;
+      snap.users?.forEach(([k, v]) => users.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as UserRecord));
+      snap.profiles?.forEach(([k, v]) => profiles.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as ChildProfileRecord));
+      snap.devices?.forEach(([k, v]) => devices.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as DeviceRecord));
+      snap.permissions?.forEach(([k, v]) => permissions.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as DevicePermissionRecord));
+      snap.appUsage?.forEach(([k, v]) => appUsage.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as AppUsageRecord));
+      snap.installedApps?.forEach(([k, v]) => installedApps.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as InstalledAppRecord));
+      snap.eventsByEventId?.forEach(([k, v]) => eventsByEventId.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as EventRecord));
+      snap.moderationResults?.forEach((v) => moderationResults.push(reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as ModerationResultRecord));
+      snap.alerts?.forEach((v) => alerts.push(reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as AlertRecord));
+      snap.notificationLogs?.forEach((v) => notificationLogs.push(reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as NotificationLogRecord));
+      snap.pushTokens?.forEach(([k, v]) => pushTokens.set(k, v));
+      snap.refreshTokens?.forEach(([k, v]) => refreshTokens.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as RefreshTokenRecord));
+      snap.pairingCodes?.forEach(([k, v]) => pairingCodes.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as PairingCodeRecord));
+      snap.auditLogs?.forEach((v) => auditLogs.push(reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as AuditLogRecord));
+    } catch {
+      // Corrupt or unreadable snapshot; start clean
+    }
+  }
+
+  let persistTimer: NodeJS.Timeout | null = null;
+
+  const flushToDisk = () => {
+    if (!persistPath) return;
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    try {
+      fs.mkdirSync(path.dirname(persistPath), { recursive: true });
+      const snapshot: PersistedMemorySnapshot = {
+        version: 1,
+        users: [...users.entries()],
+        profiles: [...profiles.entries()],
+        devices: [...devices.entries()],
+        permissions: [...permissions.entries()],
+        appUsage: [...appUsage.entries()],
+        installedApps: [...installedApps.entries()],
+        eventsByEventId: [...eventsByEventId.entries()],
+        moderationResults,
+        alerts,
+        notificationLogs,
+        pushTokens: [...pushTokens.entries()],
+        refreshTokens: [...refreshTokens.entries()],
+        pairingCodes: [...pairingCodes.entries()],
+        auditLogs: auditLogs.slice(-2000),
+      };
+      const tmpPath = `${persistPath}.${process.pid}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(snapshot), 'utf8');
+      fs.renameSync(tmpPath, persistPath);
+    } catch {
+      // Best-effort local persistence
+    }
+  };
+
+  const schedulePersist = (immediate = false) => {
+    if (!persistPath) return;
+    if (immediate) {
+      flushToDisk();
+      return;
+    }
+    if (!persistTimer) {
+      persistTimer = setTimeout(() => {
+        persistTimer = null;
+        flushToDisk();
+      }, 50);
+      persistTimer.unref();
+    }
+  };
 
   return {
     storageType: 'memory',
@@ -59,6 +190,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           updatedAt: now,
         };
         users.set(user.id, user);
+        schedulePersist(true);
         return { ...user };
       },
       async findUserByEmail(email) {
@@ -110,6 +242,7 @@ export function createMemoryRepositories(): RepositoryBundle {
             refreshTokens.delete(rtId);
           }
         }
+        schedulePersist(true);
         return true;
       },
       async deleteExpiredRefreshTokens(before) {
@@ -120,6 +253,7 @@ export function createMemoryRepositories(): RepositoryBundle {
             deleted++;
           }
         }
+        if (deleted > 0) schedulePersist();
         return deleted;
       },
       async createRefreshToken(input) {
@@ -135,6 +269,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           createdAt: new Date(),
         };
         refreshTokens.set(record.id, record);
+        schedulePersist(true);
         return { ...record };
       },
       async findRefreshTokenByHash(tokenHash) {
@@ -148,6 +283,7 @@ export function createMemoryRepositories(): RepositoryBundle {
         if (rt) {
           rt.revokedAt = rt.revokedAt ?? new Date();
           rt.replacedById = replacedById ?? rt.replacedById;
+          schedulePersist(true);
         }
       },
       async revokeRefreshTokenFamily(familyId) {
@@ -157,6 +293,7 @@ export function createMemoryRepositories(): RepositoryBundle {
             rt.revokedAt = now;
           }
         }
+        schedulePersist(true);
       },
       async revokeAllSubjectRefreshTokens(subjectType, subjectId) {
         const now = new Date();
@@ -165,6 +302,7 @@ export function createMemoryRepositories(): RepositoryBundle {
             rt.revokedAt = now;
           }
         }
+        schedulePersist(true);
       },
     },
     profiles: {
@@ -179,6 +317,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           updatedAt: now,
         };
         profiles.set(record.id, record);
+        schedulePersist(true);
         return { ...record };
       },
       async listProfilesByUser(userId) {
@@ -197,6 +336,7 @@ export function createMemoryRepositories(): RepositoryBundle {
         if (input.displayName !== undefined) p.displayName = input.displayName;
         if (input.birthYear !== undefined) p.birthYear = input.birthYear;
         p.updatedAt = new Date();
+        schedulePersist(true);
         return { ...p };
       },
       async deleteProfile(id, userId) {
@@ -214,6 +354,7 @@ export function createMemoryRepositories(): RepositoryBundle {
             }
           }
         }
+        schedulePersist(true);
         return true;
       },
     },
@@ -230,6 +371,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           createdAt: new Date(),
         };
         pairingCodes.set(record.id, record);
+        schedulePersist(true);
         return { ...record };
       },
       async findPairingCodeByHash(codeHash) {
@@ -243,6 +385,7 @@ export function createMemoryRepositories(): RepositoryBundle {
         if (!pc || pc.usedAt || pc.expiresAt.getTime() <= Date.now()) return false;
         pc.usedAt = new Date();
         pc.usedByDeviceId = deviceId;
+        schedulePersist(true);
         return true;
       },
       async createDevice(input) {
@@ -269,6 +412,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           updatedAt: now,
         };
         devices.set(device.id, device);
+        schedulePersist(true);
         return { ...device };
       },
       async listDevicesByUser(userId) {
@@ -294,6 +438,7 @@ export function createMemoryRepositories(): RepositoryBundle {
         d.status = 'REVOKED';
         d.revokedAt = new Date();
         d.updatedAt = new Date();
+        schedulePersist(true);
         return { ...d };
       },
       async updateHeartbeat(input) {
@@ -309,6 +454,7 @@ export function createMemoryRepositories(): RepositoryBundle {
         d.lastHeartbeatAt = input.heartbeatAt;
         d.connectivityStatus = 'ONLINE';
         d.updatedAt = new Date();
+        schedulePersist();
         return { ...d };
       },
       async updateConnectivityStatus(deviceId, status) {
@@ -316,6 +462,7 @@ export function createMemoryRepositories(): RepositoryBundle {
         if (d) {
           d.connectivityStatus = status;
           d.updatedAt = new Date();
+          schedulePersist();
         }
       },
       async upsertPermission(input) {
@@ -331,6 +478,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           updatedAt: now,
         };
         permissions.set(key, record);
+        schedulePersist();
         return { ...record };
       },
       async listPermissionsByDevice(deviceId) {
@@ -365,6 +513,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           receivedAt: new Date(),
         };
         eventsByEventId.set(record.eventId, record);
+        schedulePersist(true);
         return { inserted: true, record: { ...record } };
       },
       async findByEventId(eventId) {
@@ -373,7 +522,10 @@ export function createMemoryRepositories(): RepositoryBundle {
       },
       async updateModerationStatus(eventId, status) {
         const found = eventsByEventId.get(eventId);
-        if (found) found.moderationStatus = status;
+        if (found) {
+          found.moderationStatus = status;
+          schedulePersist();
+        }
       },
       async deleteExpiredEvents(before, eventTypes) {
         const typeSet = new Set(eventTypes);
@@ -384,6 +536,7 @@ export function createMemoryRepositories(): RepositoryBundle {
             deleted++;
           }
         }
+        if (deleted > 0) schedulePersist();
         return deleted;
       },
       async listEventsByDevice(deviceId, limit) {
@@ -423,6 +576,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           createdAt: new Date(),
         };
         moderationResults.push(record);
+        schedulePersist();
         return { ...record };
       },
       async listByEventId(eventId) {
@@ -456,6 +610,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           updatedAt: new Date(),
         };
         installedApps.set(key, record);
+        schedulePersist();
         return { ...record };
       },
       async markUninstalled(input) {
@@ -474,6 +629,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           updatedAt: new Date(),
         };
         installedApps.set(key, record);
+        schedulePersist();
         return { ...record };
       },
       async listByDevices(params) {
@@ -506,6 +662,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           updatedAt: new Date(),
         };
         appUsage.set(key, record);
+        schedulePersist();
         return { ...record };
       },
       async queryUsage(params) {
@@ -543,6 +700,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           acknowledgedAt: null,
         };
         alerts.push(record);
+        schedulePersist(true);
         return { ...record };
       },
       async listAlertsByUser(userId, limit, offset = 0) {
@@ -562,6 +720,7 @@ export function createMemoryRepositories(): RepositoryBundle {
         if (!found) return null;
         found.status = status;
         found.acknowledgedAt = new Date();
+        schedulePersist(true);
         return { ...found };
       },
     },
@@ -578,6 +737,7 @@ export function createMemoryRepositories(): RepositoryBundle {
           createdAt: new Date(),
         };
         notificationLogs.push(record);
+        schedulePersist();
         return { ...record };
       },
       async listLogsByAlertId(alertId) {
@@ -588,6 +748,7 @@ export function createMemoryRepositories(): RepositoryBundle {
       },
       async upsertPushToken(userId, token, platform) {
         pushTokens.set(token, { userId, token, platform });
+        schedulePersist(true);
       },
       async listPushTokensByUser(userId) {
         return [...pushTokens.values()].filter((p) => p.userId === userId).map((p) => p.token);
@@ -607,10 +768,12 @@ export function createMemoryRepositories(): RepositoryBundle {
           createdAt: new Date(),
         };
         auditLogs.push(entry);
+        schedulePersist();
         return { ...entry };
       },
     },
     async close() {
+      flushToDisk();
       users.clear();
     },
   };

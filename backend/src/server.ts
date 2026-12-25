@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { createLogger } from './config/logger.js';
@@ -15,8 +16,15 @@ async function main() {
   let cache: ICacheStore;
 
   if (env.STORAGE_DRIVER === 'memory') {
-    logger.warn('Starting with STORAGE_DRIVER=memory (non-persistent, suitable for local MVP dev only)');
-    repos = createMemoryRepositories();
+    const persistPath =
+      env.MEMORY_PERSIST_PATH === 'none'
+        ? undefined
+        : env.MEMORY_PERSIST_PATH || path.join(process.cwd(), 'storage', 'local_state.json');
+    logger.info(
+      { persistPath: persistPath ?? 'disabled' },
+      'Starting with STORAGE_DRIVER=memory (local JSON persistence enabled across restarts)',
+    );
+    repos = createMemoryRepositories({ persistPath });
     cache = new InMemoryCacheStore();
   } else {
     const pool = createPgPool(env.DATABASE_URL);

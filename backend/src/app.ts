@@ -94,7 +94,7 @@ export function createApp(deps: AppDependencies) {
 
   const screenshotStorage = new EncryptedScreenshotStorage(
     deps.env.MEDIA_ENCRYPTION_KEY ?? deps.env.JWT_ACCESS_SECRET,
-    deps.repos.storageType === 'postgres'
+    deps.env.NODE_ENV !== 'test'
       ? path.join(process.cwd(), 'storage', 'screenshots')
       : undefined,
   );

@@ -6,6 +6,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   HOST: z.string().default('0.0.0.0'),
   STORAGE_DRIVER: z.enum(['postgres', 'memory']).default('postgres'),
+  MEMORY_PERSIST_PATH: z.string().optional(),
   DATABASE_URL: z
     .string()
     .default('postgresql://familyguard:familyguard_dev_password@localhost:5432/familyguard'),
