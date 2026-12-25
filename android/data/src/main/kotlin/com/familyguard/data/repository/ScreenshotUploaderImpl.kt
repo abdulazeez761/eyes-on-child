@@ -3,9 +3,11 @@ package com.familyguard.data.repository
 import android.util.Base64
 import com.familyguard.data.remote.MonitoringApiService
 import com.familyguard.data.remote.ScreenshotUploadRequestDto
+import com.familyguard.domain.model.ScreenshotUploadException
 import com.familyguard.domain.model.UploadedScreenshot
 import com.familyguard.domain.repository.IScreenshotUploader
 import com.familyguard.domain.repository.ITokenStore
+import java.io.IOException
 
 class ScreenshotUploaderImpl(
     private val tokenStore: ITokenStore,
@@ -21,7 +23,7 @@ class ScreenshotUploaderImpl(
         sha256: String,
     ): Result<UploadedScreenshot> {
         val creds = tokenStore.getCredentials()
-            ?: return Result.failure(IllegalStateException("Device not paired"))
+            ?: return Result.failure(ScreenshotUploadException(retryable = false, message = "Device not paired"))
         return try {
             val api = apiProvider(creds.serverBaseUrl)
             val response = api.uploadScreenshot(
@@ -36,7 +38,14 @@ class ScreenshotUploaderImpl(
                 ),
             )
             if (!response.isSuccessful || response.body() == null) {
-                return Result.failure(IllegalStateException("Screenshot upload failed (HTTP ${response.code()})"))
+                val code = response.code()
+                val retryable = code >= 500 || code == 429
+                return Result.failure(
+                    ScreenshotUploadException(
+                        retryable = retryable,
+                        message = "Screenshot upload failed (HTTP $code)",
+                    ),
+                )
             }
             val body = response.body()!!
             Result.success(
@@ -51,8 +60,22 @@ class ScreenshotUploaderImpl(
                     expiresAtIso = body.expiresAt,
                 ),
             )
+        } catch (io: IOException) {
+            Result.failure(
+                ScreenshotUploadException(
+                    retryable = true,
+                    message = io.message ?: "Network unavailable",
+                    cause = io,
+                ),
+            )
         } catch (ex: Exception) {
-            Result.failure(ex)
+            Result.failure(
+                ScreenshotUploadException(
+                    retryable = false,
+                    message = ex.message ?: "Screenshot upload error",
+                    cause = ex,
+                ),
+            )
         }
     }
 }

@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
 import java.io.IOException
 import java.time.Instant
 
@@ -64,6 +66,21 @@ class EventRepository(
 
     override suspend fun pruneExpired() {
         eventDao.deleteExpired(clockMs())
+    }
+
+    override suspend fun attachScreenshotRef(eventId: String, mediaRef: String): Boolean = syncMutex.withLock {
+        val existing = eventDao.getById(eventId) ?: return@withLock false
+        val envelope = runCatching {
+            json.decodeFromString(EventEnvelope.serializer(), existing.envelopeJson)
+        }.getOrNull() ?: return@withLock false
+        val updatedPayload = JsonObject(
+            envelope.payload + ("screenshot_media_ref" to kotlinx.serialization.json.JsonPrimitive(mediaRef)),
+        )
+        val updatedJson = json.encodeToString(
+            EventEnvelope.serializer(),
+            envelope.copy(payload = updatedPayload),
+        )
+        eventDao.updateEnvelopeJson(eventId, updatedJson) > 0
     }
 
     override suspend fun syncPendingBatch(batchSize: Int): SyncResult = syncMutex.withLock {

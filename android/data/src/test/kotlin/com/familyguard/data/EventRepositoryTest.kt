@@ -55,6 +55,14 @@ private class FakeEventDao : EventDao {
 
     override fun observeCount(): Flow<Int> = flow
 
+    override suspend fun getById(eventId: String): EventEntity? = items[eventId]
+
+    override suspend fun updateEnvelopeJson(eventId: String, envelopeJson: String): Int {
+        val existing = items[eventId] ?: return 0
+        items[eventId] = existing.copy(envelopeJson = envelopeJson)
+        return 1
+    }
+
     override suspend fun deleteByIds(eventIds: List<String>): Int {
         var removed = 0
         eventIds.forEach { if (items.remove(it) != null) removed++ }

@@ -27,6 +27,12 @@ interface EventDao {
     @Query("SELECT COUNT(*) FROM event_queue")
     fun observeCount(): Flow<Int>
 
+    @Query("SELECT * FROM event_queue WHERE event_id = :eventId LIMIT 1")
+    suspend fun getById(eventId: String): EventEntity?
+
+    @Query("UPDATE event_queue SET envelope_json = :envelopeJson WHERE event_id = :eventId")
+    suspend fun updateEnvelopeJson(eventId: String, envelopeJson: String): Int
+
     @Query("DELETE FROM event_queue WHERE event_id IN (:eventIds)")
     suspend fun deleteByIds(eventIds: List<String>): Int
 

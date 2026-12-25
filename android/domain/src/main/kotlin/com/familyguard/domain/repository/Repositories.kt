@@ -10,10 +10,29 @@ interface IEventRepository {
     fun observePendingCount(): Flow<Int>
     suspend fun syncPendingBatch(batchSize: Int = 50): SyncResult
     suspend fun pruneExpired()
+    suspend fun attachScreenshotRef(eventId: String, mediaRef: String): Boolean = false
 
     companion object {
         const val DEFAULT_TTL_MILLIS: Long = 7L * 24L * 60L * 60L * 1000L // 7 days
         const val MAX_QUEUE_SIZE: Int = 1000
+    }
+}
+
+interface IPendingScreenshotRepository {
+    suspend fun enqueue(
+        screenshot: com.familyguard.domain.model.PendingScreenshot,
+        imageBytes: ByteArray,
+        ttlMillis: Long = DEFAULT_TTL_MILLIS,
+    ): Boolean
+
+    suspend fun pendingCount(): Int
+    fun observePendingCount(): Flow<Int>
+    suspend fun syncPending(batchSize: Int = 10): com.familyguard.domain.model.PendingScreenshotSyncResult
+    suspend fun pruneExpired()
+
+    companion object {
+        const val DEFAULT_TTL_MILLIS: Long = 48L * 60L * 60L * 1000L // 48 hours
+        const val MAX_CACHED_SCREENSHOTS: Int = 50
     }
 }
 
