@@ -1,0 +1,1124 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>دليل تشغيل واستخدام FamilyGuard على ويندوز</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --primary-soft: #eff6ff;
+      --teal: #0f766e;
+      --teal-soft: #f0fdfa;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 14px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Arial, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.75;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 24px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #1d4ed8, #0f766e);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .brand-title { font-size: 16px; font-weight: 800; line-height: 1.25; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+
+    .progress-card {
+      background: var(--primary-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #1e3a8a;
+      margin-bottom: 8px;
+    }
+
+    .progress-bar {
+      height: 8px;
+      background: #dbeafe;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #1d4ed8, #0f766e);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .nav {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav a {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 9px 12px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .nav a:hover, .nav a.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .nav-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .nav a.active .nav-num {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .reset-btn {
+      margin-top: auto;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .reset-btn:hover { background: var(--surface-alt); color: var(--text); }
+
+    /* Main Content */
+    .main {
+      padding: 36px 40px 80px;
+      max-width: 980px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #0f766e 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 32px;
+      margin-bottom: 28px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      line-height: 1.3;
+    }
+
+    .hero p {
+      margin: 0;
+      color: #dbeafe;
+      font-size: 15px;
+      max-width: 720px;
+    }
+
+    .hero-path {
+      margin-top: 16px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.5);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-family: Consolas, "Cascadia Mono", monospace;
+      font-size: 12.5px;
+      direction: ltr;
+      unicode-bidi: embed;
+    }
+
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px 28px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-step {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 800;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    h2 { margin: 0; font-size: 20px; }
+    h3 { margin: 18px 0 8px; font-size: 15.5px; color: #1e293b; }
+    p { margin: 8px 0; color: var(--muted); font-size: 14.5px; }
+    ul, ol { margin: 8px 0 12px; padding-right: 22px; color: var(--muted); font-size: 14.5px; }
+    li { margin-bottom: 6px; }
+
+    /* Grids */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .mini-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .mini-card strong { display: block; font-size: 14px; color: var(--text); margin-bottom: 4px; }
+    .mini-card span { font-size: 13px; color: var(--muted); }
+    .mini-card code { font-size: 11.5px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 13px 16px;
+      margin: 14px 0;
+      font-size: 13.5px;
+      border: 1px solid transparent;
+    }
+    .callout strong { display: block; margin-bottom: 3px; }
+    .callout-info { background: var(--primary-soft); border-color: #bfdbfe; color: #1e3a8a; }
+    .callout-warn { background: var(--amber-soft); border-color: var(--amber-border); color: #92400e; }
+    .callout-teal { background: var(--teal-soft); border-color: #99f6e4; color: #115e59; }
+    .callout-danger { background: var(--danger-soft); border-color: #fecaca; color: #991b1b; }
+
+    /* Inline code */
+    code.inline, p code, li code, td code, .callout code {
+      background: #eef2ff;
+      color: #1e3a8a;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-family: Consolas, "Cascadia Mono", monospace;
+      font-size: 12.5px;
+      direction: ltr;
+      unicode-bidi: embed;
+    }
+
+    /* Code blocks */
+    .code-wrap {
+      margin: 12px 0;
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--code-bg);
+      border: 1px solid #1e293b;
+    }
+
+    .code-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 14px;
+      background: #1e293b;
+      color: #cbd5e1;
+      font-size: 12px;
+      font-family: Consolas, "Cascadia Mono", monospace;
+      direction: ltr;
+    }
+
+    .copy-btn {
+      background: #334155;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .copy-btn:hover { background: #475569; }
+    .copy-btn.copied { background: #0f766e; border-color: #14b8a6; color: #fff; }
+
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      direction: ltr;
+      text-align: left;
+      font-family: Consolas, "Cascadia Mono", monospace;
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--code-text);
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin: 12px 0 6px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Interactive Checklist */
+    .checklist {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-size: 13.5px;
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .check-item input {
+      margin-top: 4px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--teal);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .check-item.done {
+      background: var(--teal-soft);
+      border-color: #99f6e4;
+      color: #115e59;
+      text-decoration: line-through;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: right;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 12.5px;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    /* Status badge */
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .badge-ok { background: #dcfce7; color: #166534; }
+    .badge-opt { background: #fef3c7; color: #92400e; }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      margin-top: 32px;
+    }
+
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar {
+        position: static;
+        height: auto;
+        border-left: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .main { padding: 20px 16px 60px; }
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">FG</div>
+        <div>
+          <div class="brand-title">دليل FamilyGuard</div>
+          <div class="brand-sub">تشغيل المشروع على ويندوز (Phases 1–3)</div>
+        </div>
+      </div>
+
+      <div class="progress-card">
+        <div class="progress-header">
+          <span>تقدم خطوات التشغيل</span>
+          <span id="progress-text">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+      </div>
+
+      <nav class="nav" id="toc-nav">
+        <a href="#overview"><span class="nav-num">1</span>نظرة عامة والمتطلبات</a>
+        <a href="#backend"><span class="nav-num">2</span>تشغيل السيرفر (Backend)</a>
+        <a href="#dashboard"><span class="nav-num">3</span>تشغيل لوحة الوالدين</a>
+        <a href="#android"><span class="nav-num">4</span>بناء وتثبيت APK الأندرويد</a>
+        <a href="#phone-setup"><span class="nav-num">5</span>إعداد وربط هاتف الطفل</a>
+        <a href="#testing"><span class="nav-num">6</span>أوامر الاختبار والتحقق</a>
+        <a href="#troubleshooting"><span class="nav-num">7</span>حل المشاكل الشائعة</a>
+      </nav>
+
+      <button class="reset-btn" id="reset-progress" type="button">إعادة تعيين قائمة التحقق</button>
+    </aside>
+
+    <main class="main">
+      <header class="hero">
+        <span class="hero-badge">المراحل 1–3 — Usage + Installed Apps + Content Safety (IG/FB/YT) • Windows</span>
+        <h1>دليل تشغيل واستخدام FamilyGuard على ويندوز</h1>
+        <p>
+          شرح عملي خطوة بخطوة لتشغيل السيرفر الخلفي، ولوحة تحكم الوالدين، وبناء وتثبيت تطبيق الأندرويد
+          (APK) وربطه بمحاكي أندرويد أو هاتف حقيقي عبر USB أو الشبكة المحلية.
+        </p>
+        <div class="hero-path">C:\Users\abd82\Desktop\monitoring_app</div>
+      </header>
+
+      <!-- Section 1 -->
+      <section class="card" id="overview">
+        <div class="section-head">
+          <div class="section-step">1</div>
+          <h2>نظرة عامة والمتطلبات المثبتة على جهازك</h2>
+        </div>
+
+        <p>يتكوّن المشروع من 3 أجزاء رئيسية تعمل معاً:</p>
+        <div class="grid-3">
+          <div class="mini-card">
+            <strong>1. السيرفر الخلفي (Backend)</strong>
+            <span>Node.js + TypeScript + Express على المنفذ <code>4000</code>. يستقبل أحداث الاستخدام ويدير الحسابات والاقتران.</span>
+          </div>
+          <div class="mini-card">
+            <strong>2. لوحة الوالدين (Dashboard)</strong>
+            <span>React + Vite + Tailwind + Chart.js على المنفذ <code>5173</code>. لإنشاء ملف الطفل وتوليد كود الربط وعرض التقارير.</span>
+          </div>
+          <div class="mini-card">
+            <strong>3. تطبيق الطفل (Android APK)</strong>
+            <span>Kotlin + Jetpack Compose + WorkManager + Room. يتابع وقت استخدام التطبيقات ويرسل البيانات للسيرفر.</span>
+          </div>
+        </div>
+
+        <h3>حالة الأدوات على جهازك (ويندوز)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>الأداة</th>
+              <th>الحالة</th>
+              <th>ملاحظة</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Node.js v24.22.1</code> &amp; <code>npm</code></td>
+              <td><span class="badge badge-ok">متوفر</span></td>
+              <td>جاهز لتشغيل السيرفر الخلفي ولوحة التحكم.</td>
+            </tr>
+            <tr>
+              <td><code>Java 17.0.12 LTS</code></td>
+              <td><span class="badge badge-ok">متوفر</span></td>
+              <td>مطلوب لبناء مشروع أندرويد عبر Gradle 8.11.1.</td>
+            </tr>
+            <tr>
+              <td><code>Android SDK (34 &amp; 35)</code> + <code>ADB</code></td>
+              <td><span class="badge badge-ok">متوفر</span></td>
+              <td>المسار: <code>%LOCALAPPDATA%\Android\Sdk</code></td>
+            </tr>
+            <tr>
+              <td><code>PostgreSQL 16</code> (خدمة محلية)</td>
+              <td><span class="badge badge-ok">متوفر</span></td>
+              <td>مثبت في <code>C:\Program Files\PostgreSQL\16</code> (الخدمة <code>postgresql-x64-16</code> تعمل). يمكنك استخدامه أو استخدام <code>STORAGE_DRIVER=memory</code>.</td>
+            </tr>
+            <tr>
+              <td><code>cloudflared</code> (نفق HTTPS خارجي)</td>
+              <td><span class="badge badge-ok">متوفر</span></td>
+              <td>مثبت في <code>C:\Users\abd82\cloudflared\cloudflared.exe</code> لربط الأجهزة الخارجية عبر الإنترنت بـ HTTPS.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout callout-info">
+          <strong>مهم:</strong>
+          ستحتاج إلى فتح <strong>نافذتي PowerShell منفصلتين</strong> أثناء التشغيل (واحدة للسيرفر الخلفي وواحدة للوحة التحكم)،
+          وإبقاؤهما مفتوحتين طوال فترة الاستخدام.
+        </div>
+      </section>
+
+      <!-- Section 2 -->
+      <section class="card" id="backend">
+        <div class="section-head">
+          <div class="section-step">2</div>
+          <h2>تشغيل السيرفر الخلفي (Backend API)</h2>
+        </div>
+
+        <p>افتح نافذة <strong>PowerShell رقم 1</strong> واختر طريقة التشغيل المناسبة:</p>
+
+        <div class="tabs" data-tab-group="backend">
+          <button class="tab-btn active" type="button" data-tab="backend-mem">الخيار أ: تشغيل سريع بدون Docker (موصى به للتجربة)</button>
+          <button class="tab-btn" type="button" data-tab="backend-pg">الخيار ب: PostgreSQL + Redis عبر Docker Desktop</button>
+        </div>
+
+        <div class="tab-panel active" id="backend-mem">
+          <p>يعمل السيرفر مباشرة بالذاكرة (In-Memory) بدون أي قواعد بيانات خارجية. مناسب تماماً للتجربة والاختبار الفوري.</p>
+          <div class="code-wrap">
+            <div class="code-bar">
+              <span>CMD (موجه الأوامر — النافذة 1)</span>
+              <button class="copy-btn" type="button">نسخ الأمر</button>
+            </div>
+<pre>cd C:\Users\abd82\Desktop\monitoring_app\backend
+set STORAGE_DRIVER=memory
+npm run dev</pre>
+          </div>
+          <div class="code-wrap">
+            <div class="code-bar">
+              <span>PowerShell (بديل إذا كنت تستخدم PowerShell)</span>
+              <button class="copy-btn" type="button">نسخ الأمر</button>
+            </div>
+<pre>cd C:\Users\abd82\Desktop\monitoring_app\backend
+$env:STORAGE_DRIVER="memory"
+npm run dev</pre>
+          </div>
+          <div class="callout callout-warn">
+            <strong>ملاحظة:</strong>
+            في وضع <code>memory</code> تُحفظ الحسابات والأجهزة مؤقتاً أثناء عمل السيرفر فقط، وتُمسح إذا أغلقت النافذة أو أعدت تشغيله.
+          </div>
+        </div>
+
+        <div class="tab-panel" id="backend-pg">
+          <p>إذا قمت بتثبيت <strong>Docker Desktop</strong> وتريد حفظ البيانات بشكل دائم في PostgreSQL 16 و Redis 7:</p>
+          <div class="code-wrap">
+            <div class="code-bar">
+              <span>PowerShell (النافذة 1)</span>
+              <button class="copy-btn" type="button">نسخ الأمر</button>
+            </div>
+<pre>cd C:\Users\abd82\Desktop\monitoring_app\backend
+Copy-Item .env.example .env -ErrorAction SilentlyContinue
+docker compose -f ..\infra\docker-compose.yml up -d
+npm run dev</pre>
+          </div>
+        </div>
+
+        <h3>التحقق من أن السيرفر يعمل بنجاح</h3>
+        <p>افتح الرابط التالي في المتصفح أو نفّذ الأمر:</p>
+        <div class="code-wrap">
+          <div class="code-bar">
+            <span>PowerShell — اختبار الصحة (Health Check)</span>
+            <button class="copy-btn" type="button">نسخ الأمر</button>
+          </div>
+<pre>Invoke-RestMethod http://localhost:4000/api/v1/health</pre>
+        </div>
+        <p>النتيجة المتوقعة: <code>status: ok</code> مع <code>storage: memory</code> أو <code>postgres</code>.</p>
+
+        <div class="checklist">
+          <label class="check-item"><input type="checkbox" data-check="be-started" /> تم تشغيل السيرفر الخلفي واستجاب الرابط <code>http://localhost:4000/api/v1/health</code> بنجاح.</label>
+        </div>
+      </section>
+
+      <!-- Section 3 -->
+      <section class="card" id="dashboard">
+        <div class="section-head">
+          <div class="section-step">3</div>
+          <h2>تشغيل لوحة تحكم الوالدين (Parent Dashboard)</h2>
+        </div>
+
+        <p>افتح نافذة <strong>PowerShell رقم 2</strong> (مع بقاء نافذة السيرفر مفتوحة) ونفّذ:</p>
+        <div class="code-wrap">
+          <div class="code-bar">
+            <span>PowerShell (النافذة 2)</span>
+            <button class="copy-btn" type="button">نسخ الأمر</button>
+          </div>
+<pre>cd C:\Users\abd82\Desktop\monitoring_app\dashboard
+Copy-Item .env.example .env -ErrorAction SilentlyContinue
+npm run dev</pre>
+        </div>
+
+        <p>افتح المتصفح على الرابط: <code>http://localhost:5173</code></p>
+
+        <h3>إنشاء حساب الوالد وتوليد كود ربط الهاتف</h3>
+        <ol>
+          <li>في صفحة الدخول اضغط <strong>Don't have an account? Register</strong> وأنشئ حسابك (كلمة المرور 8 أحرف على الأقل).</li>
+          <li>من القائمة الجانبية اختر <strong>Registered Devices</strong>.</li>
+          <li>أضف ملف طفل جديد (مثال: الاسم <code>Ahmed</code> وسنة الميلاد الاختيارية) واضغط <strong>Add Profile</strong>.</li>
+          <li>بجانب اسم الطفل اضغط <strong>Generate Pairing Code</strong> للحصول على كود مكون من <strong>6 أحرف/أرقام</strong> (صالح لاستخدام واحد ولمدة 10 دقائق).</li>
+        </ol>
+
+        <div class="checklist">
+          <label class="check-item"><input type="checkbox" data-check="dash-started" /> تم فتح لوحة التحكم على <code>http://localhost:5173</code>.</label>
+          <label class="check-item"><input type="checkbox" data-check="dash-code" /> تم إنشاء حساب والد + ملف طفل وتوليد كود الربط (6 أحرف).</label>
+        </div>
+      </section>
+
+      <!-- Section 4 -->
+      <section class="card" id="android">
+        <div class="section-head">
+          <div class="section-step">4</div>
+          <h2>بناء وتثبيت تطبيق الأندرويد (APK) من ويندوز</h2>
+        </div>
+
+        <p>ملف التطبيق تم بناؤه مسبقاً، ويمكنك إعادة بنائه في أي وقت عبر الأمر التالي:</p>
+        <div class="code-wrap">
+          <div class="code-bar">
+            <span>PowerShell — بناء نسخة التطوير (Debug APK)</span>
+            <button class="copy-btn" type="button">نسخ الأمر</button>
+          </div>
+<pre>cd C:\Users\abd82\Desktop\monitoring_app\android
+.\gradlew.bat assembleDebug</pre>
+        </div>
+        <p>مكان ملف الـ APK الناتج:</p>
+        <div class="code-wrap">
+          <div class="code-bar">
+            <span>مسار ملف APK</span>
+            <button class="copy-btn" type="button">نسخ المسار</button>
+          </div>
+<pre>C:\Users\abd82\Desktop\monitoring_app\android\app\build\outputs\apk\debug\app-debug.apk</pre>
+        </div>
+
+        <h3>اختر طريقة التثبيت والاتصال بالسيرفر:</h3>
+        <div class="tabs" data-tab-group="android">
+          <button class="tab-btn active" type="button" data-tab="and-internet">أجهزة خارجية عبر الإنترنت (Cloudflare HTTPS)</button>
+          <button class="tab-btn" type="button" data-tab="and-wifi">هاتف حقيقي عبر Wi-Fi (نفس الشبكة)</button>
+          <button class="tab-btn" type="button" data-tab="and-usb">هاتف حقيقي عبر USB</button>
+          <button class="tab-btn" type="button" data-tab="and-emu">محاكي أندرويد (Emulator)</button>
+        </div>
+
+        <div class="tab-panel active" id="and-internet">
+          <p>
+            لربط أي هاتف خارجي عبر الإنترنت (<strong>4G / 5G</strong> أو أي شبكة Wi-Fi أخرى)، أداة
+            <code>cloudflared</code> مثبتة بالفعل على جهازك وتعطيك رابط <strong>HTTPS</strong> عام وآمن بدون فتح منافذ في الراوتر أو جدار الحماية:
+          </p>
+          <ol>
+            <li>تأكد أن السيرفر الخلفي يعمل على المنفذ <code>4000</code>.</li>
+            <li>انقل ملف <code>app-debug.apk</code> إلى الهاتف الخارجي وثبّته يدوياً.</li>
+            <li>افتح نافذة <strong>CMD</strong> جديدة ونفّذ الأمر التالي:</li>
+          </ol>
+          <div class="code-wrap">
+            <div class="code-bar">
+              <span>CMD — تشغيل نفق Cloudflare HTTPS العام</span>
+              <button class="copy-btn" type="button">نسخ الأمر</button>
+            </div>
+<pre>cloudflared tunnel --url http://localhost:4000</pre>
+          </div>
+          <div class="callout callout-teal">
+            <strong>عنوان السيرفر في التطبيق:</strong>
+            سيظهر لك رابط عام مثل <code>https://something-random.trycloudflare.com</code> —
+            اكتبه مباشرة في خانة <strong>Backend Server URL</strong> داخل تطبيق الهاتف (يعمل عبر <strong>HTTPS</strong> من أي مكان في العالم).
+          </div>
+          <div class="callout callout-warn">
+            <strong>ملاحظة:</strong>
+            رابط <code>trycloudflare.com</code> السريع يتغير عند إغلاق وإعادة تشغيل <code>cloudflared</code>. للحصول على رابط ثابت دائم لاحقاً، استخدم Cloudflare Named Tunnel مع دومين أو ارفع السيرفر على استضافة سحابية.
+          </div>
+        </div>
+
+        <div class="tab-panel" id="and-wifi">
+          <p>للاتصال بهاتف حقيقي على <strong>نفس شبكة Wi-Fi</strong> بدون كابل USB (تم إضافة IP جهازك <code>192.168.1.125</code> مسبقاً داخل نسخة <code>app-debug.apk</code>):</p>
+          <ol>
+            <li>انقل ملف <code>app-debug.apk</code> إلى الهاتف وثبّته يدوياً (اسمح بالتثبيت من مصادر غير معروفة عند الطلب).</li>
+            <li>افتح <strong>CMD كمسؤول (Run as Administrator)</strong> مرة واحدة للسماح بالمنفذ <code>4000</code> في جدار الحماية:</li>
+          </ol>
+          <div class="code-wrap">
+            <div class="code-bar">
+              <span>CMD (كمسؤول) — فتح المنفذ 4000 في Windows Firewall</span>
+              <button class="copy-btn" type="button">نسخ الأمر</button>
+            </div>
+<pre>netsh advfirewall firewall add rule name="FamilyGuard API 4000" dir=in action=allow protocol=TCP localport=4000</pre>
+          </div>
+          <div class="callout callout-teal">
+            <strong>عنوان السيرفر في التطبيق (Wi-Fi):</strong>
+            اكتب <code>http://192.168.1.125:4000</code> في خانة <strong>Backend Server URL</strong>.
+          </div>
+          <div class="callout callout-warn">
+            <strong>إذا تغيّر IP جهازك مستقبلاً:</strong>
+            تحقق منه عبر <code>ipconfig | findstr /i "IPv4"</code>، ثم حدّثه داخل
+            <code>android\app\src\debug\res\xml\network_security_config.xml</code> وأعد تشغيل
+            <code>.\gradlew.bat :app:assembleDebug</code>. في الإنتاج (<code>Release APK</code>) يُسمح بـ <strong>HTTPS</strong> فقط.
+          </div>
+        </div>
+
+        <div class="tab-panel" id="and-usb">
+          <p>فعّل <strong>تصحيح أخطاء USB (USB Debugging)</strong> من خيارات المطور في الهاتف، وصّله بالكمبيوتر، ثم نفّذ:</p>
+          <div class="code-wrap">
+            <div class="code-bar">
+              <span>PowerShell — تثبيت + تمرير المنفذ عبر USB</span>
+              <button class="copy-btn" type="button">نسخ الأمر</button>
+            </div>
+<pre>cd C:\Users\abd82\Desktop\monitoring_app\android
+adb devices
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb reverse tcp:4000 tcp:4000</pre>
+          </div>
+          <div class="callout callout-teal">
+            <strong>ميزة مهمة مع <code>adb reverse</code>:</strong>
+            في شاشة الربط داخل التطبيق اكتب عنوان السيرفر: <code>http://127.0.0.1:4000</code> —
+            لن تحتاج لتعديل جدار الحماية ولا ملف أمان الشبكة!
+          </div>
+        </div>
+
+        <div class="tab-panel" id="and-emu">
+          <p>شغّل محاكي أندرويد من Android Studio، ثم ثبّت الـ APK:</p>
+          <div class="code-wrap">
+            <div class="code-bar">
+              <span>PowerShell — تثبيت على المحاكي</span>
+              <button class="copy-btn" type="button">نسخ الأمر</button>
+            </div>
+<pre>cd C:\Users\abd82\Desktop\monitoring_app\android
+adb install -r app\build\outputs\apk\debug\app-debug.apk</pre>
+          </div>
+          <p>داخل التطبيق استخدم عنوان السيرفر الافتراضي المُعبّأ مسبقاً: <code>http://10.0.2.2:4000</code> (يشير تلقائياً إلى جهازك ويندوز).</p>
+        </div>
+
+        <div class="checklist">
+          <label class="check-item"><input type="checkbox" data-check="apk-installed" /> تم تثبيت تطبيق <strong>FamilyGuard Child</strong> على الهاتف أو المحاكي.</label>
+        </div>
+      </section>
+
+      <!-- Section 5 -->
+      <section class="card" id="phone-setup">
+        <div class="section-head">
+          <div class="section-step">5</div>
+          <h2>خطوات تشغيل وربط التطبيق على هاتف الطفل</h2>
+        </div>
+
+        <ol>
+          <li>افتح تطبيق <strong>FamilyGuard Child</strong> واقرأ إشعار الشفافية (التطبيق يظهر دائماً بدون وضع تخفي)، ثم اضغط <strong>I Understand — Continue Setup</strong>.</li>
+          <li>
+            في شاشة <strong>Pair Child Device</strong>:
+            <ul>
+              <li>
+                <strong>Backend Server URL:</strong>
+                اختر الرابط حسب طريقة الاتصال:
+                <code>https://xxxx.trycloudflare.com</code> (عبر الإنترنت) أو
+                <code>http://192.168.1.125:4000</code> (نفس Wi-Fi) أو
+                <code>http://127.0.0.1:4000</code> (USB + <code>adb reverse</code>) أو
+                <code>http://10.0.2.2:4000</code> (المحاكي).
+              </li>
+              <li><strong>Pairing Code:</strong> أدخل الكود المكون من 6 أحرف من لوحة التحكم.</li>
+              <li><strong>Device Name:</strong> اترك الاسم الافتراضي أو اكتب اسماً واضحاً مثل <code>Ahmed Phone</code>.</li>
+              <li>اضغط <strong>Pair This Device</strong>.</li>
+            </ul>
+          </li>
+          <li>
+            في شاشة <strong>Permissions</strong>:
+            <ul>
+              <li>اضغط <strong>Open Usage Access</strong> ← ابحث عن <strong>FamilyGuard Child</strong> ← فعّل إذن <strong>Permit usage access</strong> يدوياً ثم ارجع للتطبيق.</li>
+              <li><strong>لتفعيل مراقبة محتوى Instagram وFacebook وYouTube (المرحلة 3):</strong> اضغط <strong>Open Accessibility Settings</strong> ← اختر <strong>Installed apps</strong> ← <strong>FamilyGuard Content Safety</strong> ← فعّل الخدمة.
+                <em>(ملاحظة لأندرويد 13+ عند التثبيت اليدوي للـ APK: إذا كان الخيار رمادياً، افتح إعدادات الهاتف ← Apps ← FamilyGuard Child ← النقاط الثلاث ⋮ في الأعلى ← <strong>Allow restricted settings</strong> ثم ارجع لإعدادات Accessibility وفعّله.)</em>
+              </li>
+              <li><strong>لقطات الشاشة عند الاشتباه (اختياري — MediaProjection):</strong> اضغط <strong>Start Authorized Capture Session</strong> ووافق على نافذة نظام أندرويد الرسمية. سيظهر إشعار واضح في شريط الإشعارات مع زر <strong>Stop Capture</strong>، ولن يلتقط التطبيق سوى لقطة واحدة مضغوطة ومشفرة فقط عند رصد محتوى مشبوه (بدون تسجيل مستمر). إذا لم تفعّله، يستمر التطبيق بمراقبة النصوص فقط.</li>
+              <li>(اختياري لأندرويد 13+) اضغط <strong>Grant Notifications</strong> لمنح صلاحية الإشعارات.</li>
+              <li>اضغط <strong>Continue to Status</strong>.</li>
+            </ul>
+          </li>
+          <li>اضغط زر <strong>Sync Now</strong> لرفع إحصائيات الاستخدام وقائمة التطبيقات المثبتة ونبضة الاتصال (Heartbeat).</li>
+          <li>ارجع إلى لوحة الوالدين (<code>http://localhost:5173</code>) وحدّث الصفحة — ستظهر حالة الجهاز <strong>Online</strong>، وقائمة التطبيقات في <strong>Installed Apps</strong>، والنصوص المشبوهة المفلترة محلياً من Instagram/Facebook/YouTube في <strong>Content Detections</strong>.</li>
+        </ol>
+
+        <div class="checklist">
+          <label class="check-item"><input type="checkbox" data-check="phone-paired" /> تم ربط الجهاز بنجاح وتفعيل صلاحية Usage Access.</label>
+          <label class="check-item"><input type="checkbox" data-check="phone-synced" /> تم الضغط على <strong>Sync Now</strong> وظهرت البيانات في لوحة تحكم الوالدين.</label>
+        </div>
+      </section>
+
+      <!-- Section 6 -->
+      <section class="card" id="testing">
+        <div class="section-head">
+          <div class="section-step">6</div>
+          <h2>أوامر الاختبار والتحقق من المشروع</h2>
+        </div>
+
+        <p>يمكنك تشغيل اختبارات كل جزء بشكل مستقل في PowerShell للتأكد من سلامة الكود:</p>
+
+        <h3>1) فحص واختبار السيرفر الخلفي (Backend)</h3>
+        <div class="code-wrap">
+          <div class="code-bar">
+            <span>PowerShell — Backend Typecheck &amp; Tests</span>
+            <button class="copy-btn" type="button">نسخ الأمر</button>
+          </div>
+<pre>cd C:\Users\abd82\Desktop\monitoring_app\backend
+npm run typecheck; npm test</pre>
+        </div>
+
+        <h3>2) فحص وبناء لوحة تحكم الوالدين (Dashboard)</h3>
+        <div class="code-wrap">
+          <div class="code-bar">
+            <span>PowerShell — Dashboard Typecheck &amp; Build</span>
+            <button class="copy-btn" type="button">نسخ الأمر</button>
+          </div>
+<pre>cd C:\Users\abd82\Desktop\monitoring_app\dashboard
+npm run typecheck; npm run build</pre>
+        </div>
+
+        <h3>3) اختبارات الوحدات وبناء APK الأندرويد</h3>
+        <div class="code-wrap">
+          <div class="code-bar">
+            <span>PowerShell — Android Tests &amp; Debug APK</span>
+            <button class="copy-btn" type="button">نسخ الأمر</button>
+          </div>
+<pre>cd C:\Users\abd82\Desktop\monitoring_app\android
+.\gradlew.bat :domain:test testDebugUnitTest assembleDebug</pre>
+        </div>
+
+        <div class="callout callout-info">
+          <strong>بناء نسخة Release موقّعة لاحقاً:</strong>
+          لا تقم بوضع مفاتيح التوقيع داخل الكود. اضبط متغيرات البيئة التالية ثم نفّذ <code>.\gradlew.bat assembleRelease</code>:
+          <code>FG_KEYSTORE_PATH</code>, <code>FG_KEYSTORE_PASSWORD</code>, <code>FG_KEY_ALIAS</code>, <code>FG_KEY_PASSWORD</code>.
+        </div>
+      </section>
+
+      <!-- Section 7 -->
+      <section class="card" id="troubleshooting">
+        <div class="section-head">
+          <div class="section-step">7</div>
+          <h2>حلول المشاكل الشائعة على ويندوز</h2>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>المشكلة / رسالة الخطأ</th>
+              <th>السبب والحل</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>خطأ <code>running scripts is disabled on this system</code> عند تشغيل <code>npm</code></td>
+              <td>
+                قيود سياسة PowerShell. نفّذ هذا الأمر في النافذة الحالية ثم أعد المحاولة:
+                <div class="code-wrap" style="margin-top:8px;">
+                  <div class="code-bar"><span>PowerShell</span><button class="copy-btn" type="button">نسخ</button></div>
+<pre>Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass</pre>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td>خطأ <code>EADDRINUSE: port 4000 already in use</code></td>
+              <td>
+                يوجد سيرفر قديم يعمل على نفس المنفذ. اعرف رقم العملية وأغلقها أو غيّر <code>$env:PORT="4001"</code>:
+                <div class="code-wrap" style="margin-top:8px;">
+                  <div class="code-bar"><span>PowerShell</span><button class="copy-btn" type="button">نسخ</button></div>
+<pre>Get-NetTCPConnection -LocalPort 4000 | Select-Object OwningProcess
+Stop-Process -Id &lt;PID&gt; -Force</pre>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td>الهاتف أو المحاكي يفشل في الاتصال بـ <code>localhost:4000</code></td>
+              <td>
+                في <strong>المحاكي</strong> استخدم <code>http://10.0.2.2:4000</code>.
+                في <strong>الهاتف عبر USB</strong> نفّذ <code>adb reverse tcp:4000 tcp:4000</code> واستخدم <code>http://127.0.0.1:4000</code>.
+              </td>
+            </tr>
+            <tr>
+              <td>حالة <code>Usage Access</code> تبقى <code>OFF</code></td>
+              <td>
+                صلاحية <code>PACKAGE_USAGE_STATS</code> لا تظهر كنافذة منبثقة عادية في أندرويد. اضغط <strong>Open Usage Access</strong>،
+                اختر <strong>FamilyGuard Child</strong> وفعّلها يدوياً، ثم عُد للتطبيق.
+              </td>
+            </tr>
+            <tr>
+              <td>رسالة <code>DEVICE_REVOKED (401)</code> أثناء المزامنة</td>
+              <td>
+                تم إلغاء ربط الجهاز من لوحة الوالدين. اضغط <strong>Unpair This Device</strong> داخل التطبيق، ولّد كود ربط جديد من اللوحة، وأعد الربط.
+              </td>
+            </tr>
+            <tr>
+              <td>نسخة <code>Release APK</code> ترفض روابط <code>http://</code></td>
+              <td>
+                سلوك أمني مقصود: نسخ الإنتاج تجبر الاتصال عبر <code>HTTPS</code> فقط. استخدم <code>Debug APK</code> للاختبار المحلي أو فعّل HTTPS للسيرفر عند النشر.
+              </td>
+            </tr>
+            <tr>
+              <td>لا تظهر بيانات في وضع <code>STORAGE_DRIVER=memory</code> بعد إعادة التشغيل</td>
+              <td>
+                متوقع لأن التخزين في الذاكرة غير دائم. لحفظ البيانات بشكل دائم استخدم الخيار ب (PostgreSQL + Redis عبر Docker Desktop).
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer>
+        FamilyGuard — Phase 1 Windows Setup &amp; Usage Guide • يعمل محلياً بالكامل بدون الحاجة لاتصال إنترنت
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "familyguard_win_guide_checks_v1";
+
+      // Copy buttons with fallback for file:// pages
+      document.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const wrap = btn.closest(".code-wrap");
+          const pre = wrap ? wrap.querySelector("pre") : null;
+          if (!pre) return;
+          const text = pre.textContent.trim();
+
+          const markCopied = () => {
+            const orig = btn.textContent;
+            btn.textContent = "تم النسخ ✓";
+            btn.classList.add("copied");
+            setTimeout(() => {
+              btn.textContent = orig;
+              btn.classList.remove("copied");
+            }, 1600);
+          };
+
+          if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(markCopied).catch(() => fallbackCopy(text, markCopied));
+          } else {
+            fallbackCopy(text, markCopied);
+          }
+        });
+      });
+
+      function fallbackCopy(text, onSuccess) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          onSuccess();
+        } finally {
+          document.body.removeChild(ta);
+        }
+      }
+
+      // Tabs
+      document.querySelectorAll(".tabs").forEach((group) => {
+        const buttons = group.querySelectorAll(".tab-btn");
+        buttons.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const targetId = btn.getAttribute("data-tab");
+            buttons.forEach((b) => {
+              const id = b.getAttribute("data-tab");
+              const panel = document.getElementById(id);
+              const active = id === targetId;
+              b.classList.toggle("active", active);
+              if (panel) panel.classList.toggle("active", active);
+            });
+          });
+        });
+      });
+
+      // Checklist persistence
+      const checkboxes = Array.from(document.querySelectorAll("input[data-check]"));
+      const progressText = document.getElementById("progress-text");
+      const progressFill = document.getElementById("progress-fill");
+
+      function loadState() {
+        try {
+          return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+        } catch {
+          return {};
+        }
+      }
+
+      function saveState(state) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {}
+      }
+
+      function renderProgress() {
+        const doneCount = checkboxes.filter((c) => c.checked).length;
+        const pct = checkboxes.length ? Math.round((doneCount / checkboxes.length) * 100) : 0;
+        progressText.textContent = pct + "%";
+        progressFill.style.width = pct + "%";
+        checkboxes.forEach((c) => {
+          const label = c.closest(".check-item");
+          if (label) label.classList.toggle("done", c.checked);
+        });
+      }
+
+      const state = loadState();
+      checkboxes.forEach((cb) => {
+        const key = cb.getAttribute("data-check");
+        if (state[key]) cb.checked = true;
+        cb.addEventListener("change", () => {
+          state[key] = cb.checked;
+          saveState(state);
+          renderProgress();
+        });
+      });
+      renderProgress();
+
+      document.getElementById("reset-progress").addEventListener("click", () => {
+        checkboxes.forEach((cb) => { cb.checked = false; });
+        saveState({});
+        renderProgress();
+      });
+
+      // Active section highlight in sidebar
+      const navLinks = Array.from(document.querySelectorAll("#toc-nav a"));
+      const sections = navLinks.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const id = "#" + entry.target.id;
+            navLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === id));
+          }
+        });
+      }, { rootMargin: "-20% 0px -65% 0px" });
+      sections.forEach((s) => observer.observe(s));
+    })();
+  </script>
+</body>
+</html>

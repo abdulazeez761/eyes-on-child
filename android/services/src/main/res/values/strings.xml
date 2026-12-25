@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="content_accessibility_service_label">FamilyGuard Content Safety</string>
+    <string name="content_accessibility_service_description">Screens available visible text on Instagram, Facebook, and YouTube for safety risks (such as bullying, self-harm, or predatory behavior). Screening runs locally on-device; only flagged excerpts are sent for parent review. Password fields, authentication screens, and private direct-message threads are skipped.</string>
+</resources>

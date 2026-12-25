@@ -1,0 +1,33 @@
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Node / JS / TS
+node_modules/
+dist/
+coverage/
+backend/storage/
+backend/models/
+*.log
+npm-debug.log*
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/release/
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
