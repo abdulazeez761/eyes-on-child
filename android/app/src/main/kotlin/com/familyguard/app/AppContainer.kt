@@ -8,11 +8,13 @@ import com.familyguard.data.remote.ApiClientFactory
 import com.familyguard.data.remote.MonitoringApiService
 import com.familyguard.data.repository.AuthRepositoryImpl
 import com.familyguard.data.repository.EventRepository
+import com.familyguard.data.repository.PendingScreenshotRepository
 import com.familyguard.data.repository.RoomInstalledAppSnapshotStore
 import com.familyguard.data.repository.ScreenshotUploaderImpl
 import com.familyguard.domain.repository.IAuthRepository
 import com.familyguard.domain.repository.IEventRepository
 import com.familyguard.domain.repository.IInstalledAppSnapshotStore
+import com.familyguard.domain.repository.IPendingScreenshotRepository
 import com.familyguard.domain.repository.IScreenshotUploader
 import com.familyguard.domain.repository.ITokenStore
 import com.familyguard.domain.repository.IUsageStatsRepository
@@ -42,6 +44,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 class AppContainer(context: Context) {
@@ -106,13 +109,31 @@ class AppContainer(context: Context) {
         ProjectionPermissionManager(appContext)
     val screenshotProcessor: ScreenshotProcessor = ScreenshotProcessor(appContext.cacheDir, screenshotConfig)
     val screenshotUploader: IScreenshotUploader = ScreenshotUploaderImpl(tokenStore, apiProvider)
+    val pendingScreenshotRepository: IPendingScreenshotRepository = PendingScreenshotRepository(
+        dao = database.pendingScreenshotDao(),
+        storageDir = File(appContext.filesDir, "fg_pending_screenshots"),
+        tokenStore = tokenStore,
+        screenshotUploader = screenshotUploader,
+        eventRepository = eventRepository,
+        appVersion = BuildConfig.VERSION_NAME,
+        androidVersion = Build.VERSION.SDK_INT,
+    )
     val screenCaptureManager: ScreenCaptureManager = ScreenCaptureManager(
         context = appContext,
         permissionManager = projectionPermissionManager,
         processor = screenshotProcessor,
         uploader = screenshotUploader,
         config = screenshotConfig,
+        pendingScreenshotRepository = pendingScreenshotRepository,
+        cachedScreenshotTtlMs = contentMonitoringConfig.sensitiveEventTtlMs,
     )
+
+    fun syncCachedContentAsync() {
+        backgroundSyncScope.launch {
+            runCatching { pendingScreenshotRepository.syncPending(batchSize = 10) }
+            runCatching { eventRepository.syncPendingBatch(batchSize = 25) }
+        }
+    }
 
     fun createContentProcessor(scope: CoroutineScope): AccessibilityEventProcessor {
         val sink = ContentEventEmitter(
@@ -124,9 +145,7 @@ class AppContainer(context: Context) {
             onQueued = {
                 // Upload immediately on IO (avoids OEM WorkManager throttling while Instagram is open)
                 // and also schedule WorkManager as a durable retry fallback if offline.
-                backgroundSyncScope.launch {
-                    runCatching { eventRepository.syncPendingBatch(batchSize = 25) }
-                }
+                syncCachedContentAsync()
                 WorkScheduler.enqueueImmediateSync(appContext)
             },
             screenCaptureTrigger = screenCaptureManager,

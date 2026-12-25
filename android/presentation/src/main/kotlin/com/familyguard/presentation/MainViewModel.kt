@@ -6,6 +6,7 @@ import com.familyguard.domain.model.PairingInput
 import com.familyguard.domain.repository.IAuthRepository
 import com.familyguard.domain.repository.IEventRepository
 import com.familyguard.domain.repository.IInstalledAppSnapshotStore
+import com.familyguard.domain.repository.IPendingScreenshotRepository
 import com.familyguard.domain.repository.ITokenStore
 import com.familyguard.domain.repository.IUsageStatsRepository
 import com.familyguard.presentation.state.MainUiState
@@ -14,7 +15,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -24,6 +27,7 @@ class MainViewModel(
     private val eventRepository: IEventRepository,
     private val usageStatsRepository: IUsageStatsRepository,
     private val installedAppSnapshotStore: IInstalledAppSnapshotStore,
+    private val pendingScreenshotRepository: IPendingScreenshotRepository? = null,
     private val accessibilityEnabledProvider: () -> Boolean,
     private val screenCaptureActiveProvider: () -> Boolean = { false },
     private val screenCaptureActiveFlow: Flow<Boolean> = emptyFlow(),
@@ -41,7 +45,10 @@ class MainViewModel(
 
     init {
         viewModelScope.launch {
-            eventRepository.observePendingCount().collect { count ->
+            val pendingMediaFlow = pendingScreenshotRepository?.observePendingCount() ?: flowOf(0)
+            combine(eventRepository.observePendingCount(), pendingMediaFlow) { events, media ->
+                events + media
+            }.collect { count ->
                 _uiState.update { it.copy(pendingQueueCount = count) }
             }
         }

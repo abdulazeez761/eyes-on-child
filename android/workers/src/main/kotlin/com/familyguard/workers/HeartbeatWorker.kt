@@ -15,6 +15,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.familyguard.data.remote.HeartbeatRequestDto
 import com.familyguard.data.remote.MonitoringApiService
+import com.familyguard.domain.repository.IEventRepository
+import com.familyguard.domain.repository.IPendingScreenshotRepository
 import com.familyguard.domain.repository.ITokenStore
 import com.familyguard.domain.repository.IUsageStatsRepository
 import com.familyguard.monitoring.content.AccessibilityStatus
@@ -31,6 +33,8 @@ class HeartbeatWorker(
     private val apiProvider: (String) -> MonitoringApiService,
     private val appVersion: String,
     private val isMediaProjectionActive: () -> Boolean = { false },
+    private val eventRepository: IEventRepository? = null,
+    private val pendingScreenshotRepository: IPendingScreenshotRepository? = null,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -65,6 +69,12 @@ class HeartbeatWorker(
                 ),
             )
             if (response.isSuccessful) {
+                val hasCachedEvents = (eventRepository?.pendingCount() ?: 0) > 0
+                val hasCachedScreenshots = (pendingScreenshotRepository?.pendingCount() ?: 0) > 0
+                if (hasCachedEvents || hasCachedScreenshots) {
+                    Log.i(TAG, "Backend reachable with cached content; triggering immediate sync")
+                    WorkScheduler.enqueueImmediateSync(applicationContext)
+                }
                 Result.success()
             } else if (response.code() >= 500 || response.code() == 429) {
                 Result.retry()

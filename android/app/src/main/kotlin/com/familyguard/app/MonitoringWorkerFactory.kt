@@ -35,6 +35,7 @@ class MonitoringWorkerFactory(
                 appContext = appContext,
                 params = workerParameters,
                 eventRepository = container.eventRepository,
+                pendingScreenshotRepository = container.pendingScreenshotRepository,
             )
             HeartbeatWorker::class.java.name -> HeartbeatWorker(
                 appContext = appContext,
@@ -44,6 +45,8 @@ class MonitoringWorkerFactory(
                 apiProvider = container.apiProvider,
                 appVersion = BuildConfig.VERSION_NAME,
                 isMediaProjectionActive = { container.screenCaptureManager.isCaptureSessionActive() },
+                eventRepository = container.eventRepository,
+                pendingScreenshotRepository = container.pendingScreenshotRepository,
             )
             else -> null
         }

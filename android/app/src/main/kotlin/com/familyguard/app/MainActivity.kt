@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
             eventRepository = container.eventRepository,
             usageStatsRepository = container.usageStatsRepository,
             installedAppSnapshotStore = container.installedAppSnapshotStore,
+            pendingScreenshotRepository = container.pendingScreenshotRepository,
             accessibilityEnabledProvider = { AccessibilityStatus.isContentServiceEnabled(this) },
             screenCaptureActiveProvider = { container.screenCaptureManager.isCaptureSessionActive() },
             screenCaptureActiveFlow = container.projectionPermissionManager.sessionActive,
@@ -70,8 +71,10 @@ class MainActivity : ComponentActivity() {
                 "${s.contentEventsSeen} ev • ${s.contentScreensScanned} scan • ${s.contentFlaggedCount} flag (${s.contentLastStatus})"
             },
             onTriggerSync = {
+                container.syncCachedContentAsync()
                 WorkScheduler.scheduleAll(this)
                 WorkScheduler.triggerUsageAndHeartbeatNow(this)
+                WorkScheduler.enqueueImmediateSync(this)
             },
             androidVersion = Build.VERSION.SDK_INT,
             appVersion = BuildConfig.VERSION_NAME,
@@ -120,6 +123,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshPermissionsAndUsage(hasNotificationPermission())
+        val container = (application as MonitoringApplication).container
+        if (container.tokenStore.getCredentials() != null) {
+            container.syncCachedContentAsync()
+        }
     }
 
     private fun openUsageAccessSettings() {
