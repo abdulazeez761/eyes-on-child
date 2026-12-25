@@ -8,6 +8,7 @@ import com.familyguard.data.remote.ApiClientFactory
 import com.familyguard.data.remote.MonitoringApiService
 import com.familyguard.data.repository.AuthRepositoryImpl
 import com.familyguard.data.repository.EventRepository
+import com.familyguard.data.repository.OfflineSyncCoordinator
 import com.familyguard.data.repository.PendingScreenshotRepository
 import com.familyguard.data.repository.RoomInstalledAppSnapshotStore
 import com.familyguard.data.repository.ScreenshotUploaderImpl
@@ -42,7 +43,10 @@ import com.familyguard.services.MonitoringServiceState
 import com.familyguard.workers.WorkScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -128,10 +132,78 @@ class AppContainer(context: Context) {
         cachedScreenshotTtlMs = contentMonitoringConfig.sensitiveEventTtlMs,
     )
 
+    val syncCoordinator: OfflineSyncCoordinator = OfflineSyncCoordinator(
+        eventRepository = eventRepository,
+        pendingScreenshotRepository = pendingScreenshotRepository,
+        tokenStore = tokenStore,
+    )
+
+    @Volatile
+    private var reconnectLoopJob: Job? = null
+
+    @Volatile
+    private var cacheObserverStarted: Boolean = false
+
     fun syncCachedContentAsync() {
         backgroundSyncScope.launch {
-            runCatching { pendingScreenshotRepository.syncPending(batchSize = 10) }
-            runCatching { eventRepository.syncPendingBatch(batchSize = 25) }
+            val result = runCatching { syncCoordinator.syncAll() }.getOrNull()
+            if (result != null && result.failedRetryable) {
+                ensureReconnectLoopRunning()
+            }
+        }
+    }
+
+    /**
+     * Watches the local Room queues and runs a lightweight reconnect poller whenever cached
+     * content exists and the parent's backend is offline. Sleeps with zero overhead once empty.
+     */
+    fun startOfflineCacheReconnectObserver() {
+        if (cacheObserverStarted) return
+        cacheObserverStarted = true
+        backgroundSyncScope.launch {
+            combine(
+                eventRepository.observePendingCount(),
+                pendingScreenshotRepository.observePendingCount(),
+            ) { events, shots -> events + shots }.collect { totalPending ->
+                if (totalPending > 0 && tokenStore.getCredentials() != null) {
+                    ensureReconnectLoopRunning()
+                }
+            }
+        }
+    }
+
+    private fun ensureReconnectLoopRunning() {
+        if (reconnectLoopJob?.isActive == true) return
+        reconnectLoopJob = backgroundSyncScope.launch {
+            var delayMs = RECONNECT_INITIAL_DELAY_MS
+            while (true) {
+                if (tokenStore.getCredentials() == null) break
+                if (syncCoordinator.totalPendingCount() == 0) break
+
+                val result = runCatching { syncCoordinator.syncAll() }.getOrNull()
+                if (result != null && !result.failedRetryable && syncCoordinator.totalPendingCount() == 0) {
+                    Log.i(
+                        "OfflineSync",
+                        "Drained offline cache: shots=${result.screenshotsUploaded} events=${result.eventsAccepted}",
+                    )
+                    break
+                }
+                if (result != null && !result.failedRetryable && result.errorMessage != null) {
+                    Log.w("OfflineSync", "Stopping reconnect loop due to non-retryable error: ${result.errorMessage}")
+                    break
+                }
+                if (result != null && (result.screenshotsUploaded > 0 || result.eventsAccepted > 0)) {
+                    // Made forward progress; reset backoff
+                    delayMs = RECONNECT_INITIAL_DELAY_MS
+                } else {
+                    Log.d(
+                        "OfflineSync",
+                        "Backend offline (${result?.errorMessage}); retrying cached sync in ${delayMs / 1000}s",
+                    )
+                    delay(delayMs)
+                    delayMs = (delayMs * 2).coerceAtMost(RECONNECT_MAX_DELAY_MS)
+                }
+            }
         }
     }
 
@@ -189,5 +261,10 @@ class AppContainer(context: Context) {
                 videoSampler.onVisualContentChanged(pkg)
             },
         )
+    }
+
+    companion object {
+        private const val RECONNECT_INITIAL_DELAY_MS = 10_000L
+        private const val RECONNECT_MAX_DELAY_MS = 60_000L
     }
 }

@@ -36,6 +36,7 @@ class MonitoringWorkerFactory(
                 params = workerParameters,
                 eventRepository = container.eventRepository,
                 pendingScreenshotRepository = container.pendingScreenshotRepository,
+                syncCoordinator = container.syncCoordinator,
             )
             HeartbeatWorker::class.java.name -> HeartbeatWorker(
                 appContext = appContext,

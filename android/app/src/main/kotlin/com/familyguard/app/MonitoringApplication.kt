@@ -1,6 +1,9 @@
 package com.familyguard.app
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import androidx.core.content.ContextCompat
 import androidx.work.Configuration
 import com.familyguard.monitoring.MonitoringDependencies
@@ -37,8 +40,26 @@ class MonitoringApplication : Application(), Configuration.Provider, MonitoringD
             PackageEventReceiver.runtimeIntentFilter(),
             ContextCompat.RECEIVER_EXPORTED,
         )
+        container.startOfflineCacheReconnectObserver()
+        registerNetworkReconnectCallback()
         if (container.tokenStore.getCredentials() != null) {
             WorkScheduler.scheduleAll(this)
+            container.syncCachedContentAsync()
+        }
+    }
+
+    private fun registerNetworkReconnectCallback() {
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            cm.registerDefaultNetworkCallback(
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        if (container.tokenStore.getCredentials() != null) {
+                            container.syncCachedContentAsync()
+                        }
+                    }
+                },
+            )
         }
     }
 

@@ -19,6 +19,7 @@ import com.familyguard.data.remote.RefreshTokenResponseDto
 import com.familyguard.data.remote.ScreenshotUploadRequestDto
 import com.familyguard.data.remote.ScreenshotUploadResponseDto
 import com.familyguard.data.repository.EventRepository
+import com.familyguard.data.repository.OfflineSyncCoordinator
 import com.familyguard.data.repository.PendingScreenshotRepository
 import com.familyguard.domain.model.EventEnvelope
 import com.familyguard.domain.model.EventMetadata
@@ -440,5 +441,135 @@ class PendingScreenshotRepositoryTest {
         repo.pruneExpired()
         assertEquals(0, repo.pendingCount())
         assertEquals(0, storageDir.listFiles()?.size ?: 0)
+    }
+
+    @Test
+    fun `OfflineSyncCoordinator drains all screenshots before uploading linked TEXT_DETECTED events`() = runTest {
+        val now = 1_700_000_000_000L
+        val eventDao = InMemoryEventDao()
+        val screenshotDao = InMemoryPendingScreenshotDao()
+        val tokenStore = TestTokenStore()
+        val uploadedEvents = mutableListOf<EventEnvelope>()
+
+        val recordingApi = object : MonitoringApiService {
+            override suspend fun pairDevice(request: PairDeviceRequestDto): Response<PairDeviceResponseDto> =
+                throw NotImplementedError()
+
+            override fun refreshDeviceTokenCall(request: RefreshTokenRequestDto): Call<RefreshTokenResponseDto> =
+                throw NotImplementedError()
+
+            override suspend fun sendHeartbeat(request: HeartbeatRequestDto): Response<HeartbeatResponseDto> =
+                throw NotImplementedError()
+
+            override suspend fun uploadEventBatch(request: BatchEventsRequestDto): Response<BatchEventsResponseDto> {
+                uploadedEvents.addAll(request.events)
+                return Response.success(
+                    BatchEventsResponseDto(
+                        deviceId = request.deviceId,
+                        summary = BatchSummaryDto(accepted = request.events.size, duplicate = 0, rejected = 0),
+                        results = request.events.map { BatchEventResultItemDto(it.eventId, "ACCEPTED") },
+                    ),
+                )
+            }
+
+            override suspend fun uploadScreenshot(request: ScreenshotUploadRequestDto): Response<ScreenshotUploadResponseDto> =
+                throw NotImplementedError()
+        }
+
+        val eventRepo = EventRepository(eventDao, tokenStore, { recordingApi }, clockMs = { now })
+        val uploader = object : IScreenshotUploader {
+            var online = false
+            override suspend fun uploadScreenshot(
+                sourceEventId: String,
+                authorizedSessionId: String,
+                imageBytes: ByteArray,
+                contentType: String,
+                width: Int,
+                height: Int,
+                sha256: String,
+            ): Result<UploadedScreenshot> {
+                if (!online) {
+                    return Result.failure(ScreenshotUploadException(retryable = true, message = "Backend offline"))
+                }
+                return Result.success(
+                    UploadedScreenshot(
+                        mediaRef = "scr_$sourceEventId",
+                        contentType = contentType,
+                        sizeBytes = imageBytes.size,
+                        width = width,
+                        height = height,
+                        sha256 = sha256,
+                        authorizedSessionId = authorizedSessionId,
+                        expiresAtIso = "2026-12-26T00:00:00Z",
+                    ),
+                )
+            }
+        }
+
+        val storageDir = tempFolder.newFolder("coord_shots")
+        val shotRepo = PendingScreenshotRepository(
+            dao = screenshotDao,
+            storageDir = storageDir,
+            tokenStore = tokenStore,
+            screenshotUploader = uploader,
+            eventRepository = eventRepo,
+            appVersion = "1.0.0",
+            androidVersion = 34,
+            clockMs = { now },
+        )
+        val coordinator = OfflineSyncCoordinator(eventRepo, shotRepo, tokenStore)
+
+        // Queue 3 linked text + screenshot detections while offline
+        val ids = listOf("e-1", "e-2", "e-3")
+        ids.forEach { id ->
+            eventRepo.enqueue(
+                EventEnvelope(
+                    eventId = id,
+                    deviceId = "dev-1",
+                    childProfileId = "prof-1",
+                    eventType = EventType.TEXT_DETECTED,
+                    timestamp = "2026-12-25T12:00:00Z",
+                    sourceApp = SourceApp("com.instagram.android", "Instagram"),
+                    payload = buildJsonObject { put("text_excerpt", "flagged $id") },
+                    metadata = EventMetadata("1.0.0", 34, "UTC"),
+                ),
+            )
+            shotRepo.enqueue(
+                PendingScreenshot(
+                    sourceEventId = id,
+                    authorizedSessionId = "sess-1",
+                    contentType = "image/jpeg",
+                    width = 540,
+                    height = 960,
+                    sha256 = "sha-$id",
+                    packageName = "com.instagram.android",
+                    appName = "Instagram",
+                    detectedAtMs = now,
+                    isTextLinked = true,
+                ),
+                imageBytes = byteArrayOf(1, 2, 3),
+            )
+        }
+
+        // Offline sync pauses BEFORE uploading any TEXT_DETECTED events without screenshots
+        val offlineRes = coordinator.syncAll(screenshotBatchSize = 1, eventBatchSize = 50)
+        assertTrue(offlineRes.failedRetryable)
+        assertEquals(0, uploadedEvents.size)
+        assertEquals(6, coordinator.totalPendingCount())
+
+        // Backend comes online -> even with screenshotBatchSize = 1, ALL 3 screenshots upload BEFORE events
+        uploader.online = true
+        val onlineRes = coordinator.syncAll(screenshotBatchSize = 1, eventBatchSize = 50)
+        assertFalse(onlineRes.failedRetryable)
+        assertEquals(3, onlineRes.screenshotsUploaded)
+        assertEquals(6, onlineRes.eventsAccepted)
+        assertEquals(0, coordinator.totalPendingCount())
+
+        val textEvents = uploadedEvents.filter { it.eventType == EventType.TEXT_DETECTED }
+        assertEquals(3, textEvents.size)
+        ids.forEach { id ->
+            val evt = textEvents.first { it.eventId == id }
+            assertEquals("scr_$id", evt.payload["screenshot_media_ref"]?.jsonPrimitive?.content)
+        }
     }
 }

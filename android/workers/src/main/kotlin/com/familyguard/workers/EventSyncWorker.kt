@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.familyguard.data.repository.OfflineSyncCoordinator
 import com.familyguard.domain.repository.IEventRepository
 import com.familyguard.domain.repository.IPendingScreenshotRepository
 
@@ -15,10 +16,31 @@ class EventSyncWorker(
     params: WorkerParameters,
     private val eventRepository: IEventRepository,
     private val pendingScreenshotRepository: IPendingScreenshotRepository? = null,
+    private val syncCoordinator: OfflineSyncCoordinator? = null,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        // 1. Upload cached screenshots first so linked TEXT_DETECTED events receive screenshot_media_ref
+        if (syncCoordinator != null) {
+            val result = syncCoordinator.syncAll(
+                screenshotBatchSize = 10,
+                eventBatchSize = 50,
+                maxBatchesPerPhase = MAX_BATCHES_PER_RUN,
+            )
+            if (result.failedRetryable) {
+                Log.d(
+                    TAG,
+                    "Sync paused for retry: shots=${result.screenshotsUploaded} accepted=${result.eventsAccepted} err=${result.errorMessage}",
+                )
+                return if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.success()
+            }
+            Log.d(
+                TAG,
+                "Sync result: shots=${result.screenshotsUploaded} accepted=${result.eventsAccepted} dup=${result.eventsDuplicate} rejected=${result.eventsRejected}",
+            )
+            return Result.success()
+        }
+
+        // Fallback path when constructed directly without a shared coordinator
         if (pendingScreenshotRepository != null) {
             var screenshotBatches = 0
             while (screenshotBatches < MAX_BATCHES_PER_RUN && pendingScreenshotRepository.pendingCount() > 0) {
@@ -71,7 +93,7 @@ class EventSyncWorker(
 
     companion object {
         private const val TAG = "EventSyncWorker"
-        private const val MAX_ATTEMPTS = 5
-        private const val MAX_BATCHES_PER_RUN = 5
+        private const val MAX_ATTEMPTS = 8
+        private const val MAX_BATCHES_PER_RUN = 20
     }
 }
