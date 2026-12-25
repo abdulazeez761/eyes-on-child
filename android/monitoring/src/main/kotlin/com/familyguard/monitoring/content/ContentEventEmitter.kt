@@ -47,8 +47,15 @@ class ContentEventEmitter(
         val excerpt = detection.text.trim().take(config.maxExcerptLength)
 
         val captureTrigger = screenCaptureTrigger
-        val uploadedScreenshot = detection.preUploadedScreenshot ?: if (captureTrigger?.isCaptureSessionActive() == true) {
-            runCatching { captureTrigger.captureAndUploadForEvent(textEventId) }.getOrNull()
+        val uploadedScreenshot = detection.preUploadedScreenshot ?: if (!detection.screenshotAlreadyHandled && captureTrigger?.isCaptureSessionActive() == true) {
+            runCatching {
+                captureTrigger.captureAndUploadOrCache(
+                    sourceEventId = textEventId,
+                    packageName = detection.packageName,
+                    appName = config.appNameFor(detection.packageName),
+                    detectedAtMs = detection.detectedAtMs,
+                )
+            }.getOrNull()
         } else {
             null
         }

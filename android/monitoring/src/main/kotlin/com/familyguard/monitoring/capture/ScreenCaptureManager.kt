@@ -11,8 +11,12 @@ import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
+import com.familyguard.domain.model.PendingScreenshot
+import com.familyguard.domain.model.ScreenshotUploadException
 import com.familyguard.domain.model.UploadedScreenshot
+import com.familyguard.domain.repository.IPendingScreenshotRepository
 import com.familyguard.domain.repository.IScreenshotUploader
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +34,13 @@ interface IScreenCaptureTrigger {
     suspend fun captureAndUploadForEvent(
         sourceEventId: String,
     ): UploadedScreenshot?
+
+    suspend fun captureAndUploadOrCache(
+        sourceEventId: String,
+        packageName: String,
+        appName: String,
+        detectedAtMs: Long,
+    ): UploadedScreenshot? = captureAndUploadForEvent(sourceEventId)
 }
 
 /**
@@ -50,6 +61,8 @@ class ScreenCaptureManager(
     private val processor: ScreenshotProcessor,
     private val uploader: IScreenshotUploader,
     private val config: ScreenshotConfig = ScreenshotConfig(),
+    private val pendingScreenshotRepository: IPendingScreenshotRepository? = null,
+    private val cachedScreenshotTtlMs: Long = IPendingScreenshotRepository.DEFAULT_TTL_MILLIS,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) : IScreenCaptureTrigger, IAuthorizedFrameSource {
 
@@ -188,73 +201,177 @@ class ScreenCaptureManager(
         sourceEventId: String,
         frame: CapturedFrame,
     ): UploadedScreenshot? {
-        val bitmap = frame.bitmap ?: return null
-        val sessionId = activeSessionId ?: return null
+        val outcome = uploadOrCacheCapturedFrame(
+            sourceEventId = sourceEventId,
+            frame = frame,
+            packageName = "",
+            appName = "",
+            detectedAtMs = clockMs(),
+            isTextLinked = false,
+            visualHint = null,
+            allowOfflineCache = false,
+        )
+        return (outcome as? FrameUploadOutcome.Uploaded)?.screenshot
+    }
+
+    override suspend fun uploadOrCacheCapturedFrame(
+        sourceEventId: String,
+        frame: CapturedFrame,
+        packageName: String,
+        appName: String,
+        detectedAtMs: Long,
+        isTextLinked: Boolean,
+        visualHint: VisualSafetyResult?,
+        allowOfflineCache: Boolean,
+    ): FrameUploadOutcome {
+        val bitmap = frame.bitmap ?: return FrameUploadOutcome.Failed
+        val sessionId = activeSessionId ?: return FrameUploadOutcome.Failed
         return captureMutex.withLock {
             val processed = withContext(Dispatchers.Default) { processor.processBitmap(bitmap) }
-            val tempFile = withContext(Dispatchers.IO) {
-                processor.writeTemporary(sourceEventId, processed.bytes)
-            }
-            try {
-                val uploaded = uploader.uploadScreenshot(
-                    sourceEventId = sourceEventId,
-                    authorizedSessionId = sessionId,
-                    imageBytes = processed.bytes,
-                    contentType = processed.contentType,
-                    width = processed.width,
-                    height = processed.height,
-                    sha256 = processed.sha256,
-                ).getOrNull()
-                if (uploaded != null) {
-                    lastCaptureAtMs = clockMs()
-                }
-                uploaded
-            } finally {
-                withContext(Dispatchers.IO) { processor.deleteTemporary(tempFile) }
-            }
+            uploadOrCacheProcessed(
+                sourceEventId = sourceEventId,
+                sessionId = sessionId,
+                processed = processed,
+                packageName = packageName,
+                appName = appName,
+                detectedAtMs = detectedAtMs,
+                isTextLinked = isTextLinked,
+                visualHint = visualHint,
+                allowOfflineCache = allowOfflineCache,
+            )
         }
     }
 
-    override suspend fun captureAndUploadForEvent(sourceEventId: String): UploadedScreenshot? {
-        val vd = virtualDisplay ?: return null
-        val sessionId = activeSessionId ?: return null
-        val handler = captureHandler ?: return null
+    override suspend fun captureAndUploadForEvent(sourceEventId: String): UploadedScreenshot? =
+        captureAndUploadOrCacheInternal(
+            sourceEventId = sourceEventId,
+            packageName = "",
+            appName = "",
+            detectedAtMs = clockMs(),
+            allowOfflineCache = false,
+        ).let { (it as? FrameUploadOutcome.Uploaded)?.screenshot }
+
+    override suspend fun captureAndUploadOrCache(
+        sourceEventId: String,
+        packageName: String,
+        appName: String,
+        detectedAtMs: Long,
+    ): UploadedScreenshot? =
+        captureAndUploadOrCacheInternal(
+            sourceEventId = sourceEventId,
+            packageName = packageName,
+            appName = appName,
+            detectedAtMs = detectedAtMs,
+            allowOfflineCache = true,
+        ).let { (it as? FrameUploadOutcome.Uploaded)?.screenshot }
+
+    private suspend fun captureAndUploadOrCacheInternal(
+        sourceEventId: String,
+        packageName: String,
+        appName: String,
+        detectedAtMs: Long,
+        allowOfflineCache: Boolean,
+    ): FrameUploadOutcome {
+        val vd = virtualDisplay ?: return FrameUploadOutcome.Failed
+        val sessionId = activeSessionId ?: return FrameUploadOutcome.Failed
+        val handler = captureHandler ?: return FrameUploadOutcome.Failed
 
         return captureMutex.withLock {
             val now = clockMs()
             if (now - lastCaptureAtMs < config.minCaptureIntervalMs) {
                 Log.i(TAG, "Skipping screenshot capture due to cooldown")
-                return@withLock null
+                return@withLock FrameUploadOutcome.Failed
             }
 
-            val bitmap = captureSingleFrame(vd, captureWidth, captureHeight, handler) ?: return@withLock null
+            val bitmap = captureSingleFrame(vd, captureWidth, captureHeight, handler)
+                ?: return@withLock FrameUploadOutcome.Failed
             val processed = try {
                 withContext(Dispatchers.Default) { processor.processBitmap(bitmap) }
             } finally {
                 bitmap.recycle()
             }
 
-            val tempFile = withContext(Dispatchers.IO) {
-                processor.writeTemporary(sourceEventId, processed.bytes)
-            }
-            return@withLock try {
-                val uploaded = uploader.uploadScreenshot(
-                    sourceEventId = sourceEventId,
-                    authorizedSessionId = sessionId,
-                    imageBytes = processed.bytes,
-                    contentType = processed.contentType,
-                    width = processed.width,
-                    height = processed.height,
-                    sha256 = processed.sha256,
-                ).getOrNull()
-                if (uploaded != null) {
-                    lastCaptureAtMs = clockMs()
+            uploadOrCacheProcessed(
+                sourceEventId = sourceEventId,
+                sessionId = sessionId,
+                processed = processed,
+                packageName = packageName,
+                appName = appName,
+                detectedAtMs = detectedAtMs,
+                isTextLinked = true,
+                visualHint = null,
+                allowOfflineCache = allowOfflineCache,
+            )
+        }
+    }
+
+    private suspend fun uploadOrCacheProcessed(
+        sourceEventId: String,
+        sessionId: String,
+        processed: ProcessedScreenshot,
+        packageName: String,
+        appName: String,
+        detectedAtMs: Long,
+        isTextLinked: Boolean,
+        visualHint: VisualSafetyResult?,
+        allowOfflineCache: Boolean,
+    ): FrameUploadOutcome {
+        val tempFile = withContext(Dispatchers.IO) {
+            processor.writeTemporary(sourceEventId, processed.bytes)
+        }
+        return try {
+            val result = uploader.uploadScreenshot(
+                sourceEventId = sourceEventId,
+                authorizedSessionId = sessionId,
+                imageBytes = processed.bytes,
+                contentType = processed.contentType,
+                width = processed.width,
+                height = processed.height,
+                sha256 = processed.sha256,
+            )
+            val uploaded = result.getOrNull()
+            if (uploaded != null) {
+                lastCaptureAtMs = clockMs()
+                FrameUploadOutcome.Uploaded(uploaded)
+            } else {
+                val err = result.exceptionOrNull()
+                val retryable = (err as? ScreenshotUploadException)?.retryable ?: (err is IOException)
+                if (allowOfflineCache && retryable && pendingScreenshotRepository != null && packageName.isNotBlank()) {
+                    val cached = pendingScreenshotRepository.enqueue(
+                        screenshot = PendingScreenshot(
+                            sourceEventId = sourceEventId,
+                            authorizedSessionId = sessionId,
+                            contentType = processed.contentType,
+                            width = processed.width,
+                            height = processed.height,
+                            sha256 = processed.sha256,
+                            packageName = packageName,
+                            appName = appName,
+                            detectedAtMs = detectedAtMs,
+                            isTextLinked = isTextLinked,
+                            visualHintCategory = visualHint?.category?.name,
+                            visualHintScore = visualHint?.riskScore,
+                            visualHintLabel = visualHint?.label,
+                            visualHintEngine = visualHint?.engine,
+                            visualHintSuspicious = visualHint?.isSuspicious == true,
+                        ),
+                        imageBytes = processed.bytes,
+                        ttlMillis = cachedScreenshotTtlMs,
+                    )
+                    if (cached) {
+                        lastCaptureAtMs = clockMs()
+                        Log.i(TAG, "Backend offline; cached screenshot locally for event=$sourceEventId")
+                        FrameUploadOutcome.CachedOffline
+                    } else {
+                        FrameUploadOutcome.Failed
+                    }
+                } else {
+                    FrameUploadOutcome.Failed
                 }
-                uploaded
-            } finally {
-                // Always remove temporary screenshot after upload attempt
-                withContext(Dispatchers.IO) { processor.deleteTemporary(tempFile) }
             }
+        } finally {
+            // Always remove temporary screenshot after upload or durable cache write
+            withContext(Dispatchers.IO) { processor.deleteTemporary(tempFile) }
         }
     }
 

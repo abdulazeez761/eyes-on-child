@@ -4,6 +4,7 @@ import com.familyguard.domain.model.UploadedScreenshot
 import com.familyguard.monitoring.content.CandidateSource
 import com.familyguard.monitoring.content.ContentDetection
 import com.familyguard.monitoring.content.ContentFilter
+import com.familyguard.monitoring.content.ContentMonitoringConfig
 import com.familyguard.monitoring.content.EventDeduplicator
 import com.familyguard.monitoring.content.RateLimiter
 import com.familyguard.monitoring.content.SuspiciousContentSink
@@ -21,10 +22,28 @@ import java.util.UUID
  * Minimal abstraction for capturing a single frame for on-device screening and uploading it
  * ONLY if local screening flags it or an authorized periodic VLM visual check is due.
  */
+sealed interface FrameUploadOutcome {
+    data class Uploaded(val screenshot: UploadedScreenshot) : FrameUploadOutcome
+    data object CachedOffline : FrameUploadOutcome
+    data object Failed : FrameUploadOutcome
+}
+
 interface IAuthorizedFrameSource {
     fun isCaptureSessionActive(): Boolean
     suspend fun captureSingleFrameForScreening(): CapturedFrame?
     suspend fun uploadCapturedFrame(sourceEventId: String, frame: CapturedFrame): UploadedScreenshot?
+
+    suspend fun uploadOrCacheCapturedFrame(
+        sourceEventId: String,
+        frame: CapturedFrame,
+        packageName: String,
+        appName: String,
+        detectedAtMs: Long,
+        isTextLinked: Boolean,
+        visualHint: VisualSafetyResult? = null,
+        allowOfflineCache: Boolean = true,
+    ): FrameUploadOutcome =
+        uploadCapturedFrame(sourceEventId, frame)?.let { FrameUploadOutcome.Uploaded(it) } ?: FrameUploadOutcome.Failed
 }
 
 /**
@@ -123,8 +142,18 @@ class VideoKeyframeSampler(
                     val detectedAt = clockMs()
                     if (!deduplicator.isDuplicate(dedupKey, detectedAt) && rateLimiter.tryAcquire(detectedAt)) {
                         val eventId = UUID.randomUUID().toString()
-                        val uploaded = frameSource.uploadCapturedFrame(eventId, frame)
-                        onLog("OCR flagged $packageName score=${filterResult.score} mediaRef=${uploaded?.mediaRef}")
+                        val outcome = frameSource.uploadOrCacheCapturedFrame(
+                            sourceEventId = eventId,
+                            frame = frame,
+                            packageName = packageName,
+                            appName = ContentMonitoringConfig.APP_NAMES[packageName] ?: packageName,
+                            detectedAtMs = detectedAt,
+                            isTextLinked = true,
+                            visualHint = null,
+                            allowOfflineCache = true,
+                        )
+                        val uploaded = (outcome as? FrameUploadOutcome.Uploaded)?.screenshot
+                        onLog("OCR flagged $packageName score=${filterResult.score} outcome=$outcome")
                         sink.emit(
                             ContentDetection(
                                 packageName = packageName,
@@ -134,6 +163,7 @@ class VideoKeyframeSampler(
                                 detectedAtMs = detectedAt,
                                 preAssignedEventId = eventId,
                                 preUploadedScreenshot = uploaded,
+                                screenshotAlreadyHandled = true,
                             ),
                         )
                         return
@@ -152,17 +182,33 @@ class VideoKeyframeSampler(
                 val detectedAt = clockMs()
                 if (rateLimiter.tryAcquire(detectedAt)) {
                     val eventId = UUID.randomUUID().toString()
-                    val uploaded = frameSource.uploadCapturedFrame(eventId, frame)
-                    if (uploaded != null) {
-                        lastVlmSampledAtMs = detectedAt
-                        onLog("LiteRT flagged $packageName label=${visualResult.label} score=${visualResult.riskScore} mediaRef=${uploaded.mediaRef}")
-                        visualSink.emitVisualScreenshot(
-                            packageName = packageName,
-                            eventId = eventId,
-                            uploaded = uploaded,
-                            detectedAtMs = detectedAt,
-                            visualHint = visualResult,
-                        )
+                    val outcome = frameSource.uploadOrCacheCapturedFrame(
+                        sourceEventId = eventId,
+                        frame = frame,
+                        packageName = packageName,
+                        appName = ContentMonitoringConfig.APP_NAMES[packageName] ?: packageName,
+                        detectedAtMs = detectedAt,
+                        isTextLinked = false,
+                        visualHint = visualResult,
+                        allowOfflineCache = true,
+                    )
+                    when (outcome) {
+                        is FrameUploadOutcome.Uploaded -> {
+                            lastVlmSampledAtMs = detectedAt
+                            onLog("LiteRT flagged $packageName label=${visualResult.label} score=${visualResult.riskScore} mediaRef=${outcome.screenshot.mediaRef}")
+                            visualSink.emitVisualScreenshot(
+                                packageName = packageName,
+                                eventId = eventId,
+                                uploaded = outcome.screenshot,
+                                detectedAtMs = detectedAt,
+                                visualHint = visualResult,
+                            )
+                        }
+                        FrameUploadOutcome.CachedOffline -> {
+                            lastVlmSampledAtMs = detectedAt
+                            onLog("LiteRT flagged $packageName label=${visualResult.label} cached offline")
+                        }
+                        FrameUploadOutcome.Failed -> Unit
                     }
                 }
                 return

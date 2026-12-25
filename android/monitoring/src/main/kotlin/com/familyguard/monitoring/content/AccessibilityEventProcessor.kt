@@ -30,6 +30,7 @@ data class ContentDetection(
     val detectedAtMs: Long,
     val preAssignedEventId: String? = null,
     val preUploadedScreenshot: UploadedScreenshot? = null,
+    val screenshotAlreadyHandled: Boolean = false,
 )
 
 interface SuspiciousContentSink {
