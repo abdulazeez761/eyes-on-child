@@ -43,6 +43,105 @@ class OfflineCacheSyncInstrumentedTest {
     }
 
     /**
+     * Step 0 (run while parent backend is ONLINE):
+     * Verifies normal online mode: uploads a compressed screenshot immediately and delivers a
+     * linked TEXT_DETECTED + SCREENSHOT_CAPTURED batch directly to the running backend with
+     * zero items left in the offline cache.
+     */
+    @Test
+    fun phase0_uploadsImmediatelyWhenBackendIsOnline() = runBlocking {
+        val container = appContainer()
+        val creds = container.tokenStore.getCredentials()
+        assertNotNull("Device must be paired before running online test", creds)
+
+        val bitmap = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(160, 40, 60))
+        }
+        val processed = try {
+            container.screenshotProcessor.processBitmap(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+
+        val textEventId = UUID.randomUUID().toString()
+        val sessionId = UUID.randomUUID().toString()
+        val nowMs = System.currentTimeMillis()
+
+        // 1) Immediate upload succeeds directly when backend is ON
+        val uploadResult = container.screenshotUploader.uploadScreenshot(
+            sourceEventId = textEventId,
+            authorizedSessionId = sessionId,
+            imageBytes = processed.bytes,
+            contentType = processed.contentType,
+            width = processed.width,
+            height = processed.height,
+            sha256 = processed.sha256,
+        )
+        assertTrue("Expected immediate screenshot upload while backend is online: ${uploadResult.exceptionOrNull()}", uploadResult.isSuccess)
+        val uploaded = uploadResult.getOrThrow()
+
+        // 2) Enqueue TEXT_DETECTED with screenshot_media_ref and SCREENSHOT_CAPTURED, then sync immediately
+        val textEnvelope = EventEnvelope(
+            eventId = textEventId,
+            deviceId = creds!!.deviceId,
+            childProfileId = creds.childProfileId,
+            eventType = EventType.TEXT_DETECTED,
+            timestamp = Instant.ofEpochMilli(nowMs).toString(),
+            sourceApp = SourceApp("com.instagram.android", "Instagram"),
+            payload = buildJsonObject {
+                put("text_excerpt", "ONLINE TEST: you are stupid go kill yourself")
+                put("text_hash", processed.sha256)
+                put("char_count", 44)
+                putJsonArray("matched_rules") { add("self_harm_phrase") }
+                put("capture_source", "ACCESSIBILITY")
+                put("window_context", "visible_content")
+                put("screenshot_media_ref", uploaded.mediaRef)
+            },
+            risk = RiskAssessment(
+                score = 90,
+                level = RiskLevel.CRITICAL,
+                categories = listOf("SELF_HARM", "CYBERBULLYING"),
+            ),
+            metadata = EventMetadata(
+                appVersion = BuildConfig.VERSION_NAME,
+                androidVersion = Build.VERSION.SDK_INT,
+                timezone = "UTC",
+            ),
+        )
+        val shotEnvelope = EventEnvelope(
+            eventId = UUID.randomUUID().toString(),
+            deviceId = creds.deviceId,
+            childProfileId = creds.childProfileId,
+            eventType = EventType.SCREENSHOT_CAPTURED,
+            timestamp = Instant.ofEpochMilli(nowMs).toString(),
+            sourceApp = SourceApp("com.instagram.android", "Instagram"),
+            payload = buildJsonObject {
+                put("media_ref", uploaded.mediaRef)
+                put("content_type", uploaded.contentType)
+                put("size_bytes", uploaded.sizeBytes)
+                put("width", uploaded.width)
+                put("height", uploaded.height)
+                put("sha256", uploaded.sha256)
+                put("authorized_session_id", uploaded.authorizedSessionId)
+                put("source_event_id", textEventId)
+                put("expires_at", uploaded.expiresAtIso)
+            },
+            metadata = EventMetadata(
+                appVersion = BuildConfig.VERSION_NAME,
+                androidVersion = Build.VERSION.SDK_INT,
+                timezone = "UTC",
+            ),
+        )
+        assertTrue(container.eventRepository.enqueue(textEnvelope))
+        assertTrue(container.eventRepository.enqueue(shotEnvelope))
+
+        val syncRes = container.syncCoordinator.syncAll()
+        assertFalse("Online sync must succeed: ${syncRes.errorMessage}", syncRes.failedRetryable)
+        assertEquals(0, container.pendingScreenshotRepository.pendingCount())
+        assertEquals(0, container.eventRepository.pendingCount())
+    }
+
+    /**
      * Step 1 (run while parent backend is STOPPED):
      * Attempts real screenshot upload (fails because backend is offline), caches both a
      * text-linked screenshot + TEXT_DETECTED event and a standalone visual screenshot locally,

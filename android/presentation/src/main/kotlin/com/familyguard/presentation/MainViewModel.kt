@@ -56,6 +56,7 @@ class MainViewModel(
                         pendingQueueCount = events + media,
                         pendingEventsCount = events,
                         pendingScreenshotsCount = media,
+                        lastSyncAtIso = tokenStore.getLastSyncAtIso(),
                     )
                 }
             }
