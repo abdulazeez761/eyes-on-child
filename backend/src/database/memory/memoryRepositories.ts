@@ -94,10 +94,18 @@ export function createMemoryRepositories(options?: MemoryRepositoryOptions): Rep
   const pairingCodes = new Map<string, PairingCodeRecord>();
   const auditLogs: AuditLogRecord[] = [];
 
-  if (persistPath && fs.existsSync(persistPath)) {
+  const loadSnapshotFile = (filePath: string): Partial<PersistedMemorySnapshot> | null => {
+    if (!fs.existsSync(filePath)) return null;
     try {
-      const raw = fs.readFileSync(persistPath, 'utf8');
-      const snap = JSON.parse(raw) as Partial<PersistedMemorySnapshot>;
+      return JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<PersistedMemorySnapshot>;
+    } catch {
+      return null;
+    }
+  };
+
+  if (persistPath) {
+    const snap = loadSnapshotFile(persistPath) ?? loadSnapshotFile(`${persistPath}.bak`);
+    if (snap) {
       snap.users?.forEach(([k, v]) => users.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as UserRecord));
       snap.profiles?.forEach(([k, v]) => profiles.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as ChildProfileRecord));
       snap.devices?.forEach(([k, v]) => devices.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as DeviceRecord));
@@ -112,8 +120,6 @@ export function createMemoryRepositories(options?: MemoryRepositoryOptions): Rep
       snap.refreshTokens?.forEach(([k, v]) => refreshTokens.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as RefreshTokenRecord));
       snap.pairingCodes?.forEach(([k, v]) => pairingCodes.set(k, reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as PairingCodeRecord));
       snap.auditLogs?.forEach((v) => auditLogs.push(reviveRecordDates(v as unknown as Record<string, unknown>) as unknown as AuditLogRecord));
-    } catch {
-      // Corrupt or unreadable snapshot; start clean
     }
   }
 
@@ -144,9 +150,27 @@ export function createMemoryRepositories(options?: MemoryRepositoryOptions): Rep
         pairingCodes: [...pairingCodes.entries()],
         auditLogs: auditLogs.slice(-2000),
       };
-      const tmpPath = `${persistPath}.${process.pid}.tmp`;
-      fs.writeFileSync(tmpPath, JSON.stringify(snapshot), 'utf8');
-      fs.renameSync(tmpPath, persistPath);
+      const serialized = JSON.stringify(snapshot);
+      if (fs.existsSync(persistPath)) {
+        try {
+          fs.copyFileSync(persistPath, `${persistPath}.bak`);
+        } catch {
+          // Best-effort backup copy
+        }
+      }
+      const tmpPath = `${persistPath}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmpPath, serialized, 'utf8');
+      try {
+        fs.renameSync(tmpPath, persistPath);
+      } catch {
+        // Windows fallback when destination file is momentarily locked by indexer/AV
+        fs.writeFileSync(persistPath, serialized, 'utf8');
+        try {
+          fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore cleanup failure
+        }
+      }
     } catch {
       // Best-effort local persistence
     }

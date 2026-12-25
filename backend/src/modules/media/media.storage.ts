@@ -51,6 +51,7 @@ export class EncryptedScreenshotStorage {
       await fs.mkdir(this.diskDir, { recursive: true });
       const filePath = path.join(this.diskDir, `${meta.mediaRef}.enc`);
       const metaPath = path.join(this.diskDir, `${meta.mediaRef}.meta.json`);
+      const metaTmpPath = `${metaPath}.${process.pid}.tmp`;
       await fs.writeFile(filePath, encrypted);
       const entry: EncryptedEntry = {
         meta,
@@ -59,7 +60,7 @@ export class EncryptedScreenshotStorage {
         filePath,
       };
       await fs.writeFile(
-        metaPath,
+        metaTmpPath,
         JSON.stringify({
           meta: {
             ...meta,
@@ -71,6 +72,7 @@ export class EncryptedScreenshotStorage {
         }),
         'utf8',
       );
+      await fs.rename(metaTmpPath, metaPath);
       this.entries.set(meta.mediaRef, entry);
     } else {
       this.entries.set(meta.mediaRef, {
@@ -150,7 +152,22 @@ export class EncryptedScreenshotStorage {
     }
   }
 
+  async preloadFromDisk(): Promise<number> {
+    if (!this.diskDir) return 0;
+    const files = await fs.readdir(this.diskDir).catch(() => [] as string[]);
+    let loaded = 0;
+    for (const file of files) {
+      if (!file.endsWith('.meta.json')) continue;
+      const mediaRef = file.slice(0, -'.meta.json'.length);
+      if (this.entries.has(mediaRef)) continue;
+      const entry = await this.loadEntryFromDisk(mediaRef);
+      if (entry) loaded++;
+    }
+    return loaded;
+  }
+
   async pruneExpired(now = new Date()): Promise<number> {
+    await this.preloadFromDisk();
     let deleted = 0;
     for (const [ref, entry] of this.entries.entries()) {
       if (entry.meta.expiresAt.getTime() <= now.getTime()) {

@@ -5,7 +5,8 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   HOST: z.string().default('0.0.0.0'),
-  STORAGE_DRIVER: z.enum(['postgres', 'memory']).default('postgres'),
+  STORAGE_DRIVER: z.enum(['postgres', 'sqlite', 'memory']).default('sqlite'),
+  SQLITE_DB_PATH: z.string().default('storage/familyguard.db'),
   MEMORY_PERSIST_PATH: z.string().optional(),
   DATABASE_URL: z
     .string()

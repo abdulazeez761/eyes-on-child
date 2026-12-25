@@ -1,9 +1,9 @@
-import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import type { AppEnv } from './config/env.js';
 import type { Logger } from './config/logger.js';
+import { resolveBackendPath } from './config/paths.js';
 import type { ICacheStore } from './database/redis.js';
 import type { RepositoryBundle } from './database/repositories.js';
 import { createAuthMiddleware } from './middleware/auth.js';
@@ -94,9 +94,7 @@ export function createApp(deps: AppDependencies) {
 
   const screenshotStorage = new EncryptedScreenshotStorage(
     deps.env.MEDIA_ENCRYPTION_KEY ?? deps.env.JWT_ACCESS_SECRET,
-    deps.env.NODE_ENV !== 'test'
-      ? path.join(process.cwd(), 'storage', 'screenshots')
-      : undefined,
+    deps.env.NODE_ENV !== 'test' ? resolveBackendPath('storage/screenshots') : undefined,
   );
   const mediaService = new MediaService(screenshotStorage, auditService, deps.env);
 
@@ -186,6 +184,7 @@ export function createApp(deps: AppDependencies) {
     res.json({
       status: 'ok',
       storage: deps.repos.storageType,
+      persistent: deps.repos.storageType !== 'memory' || deps.env.MEMORY_PERSIST_PATH !== 'none',
       uptime_seconds: Math.floor((Date.now() - startedAt) / 1000),
       phase: 7,
       moderation_provider: stage2Analyzer.provider,
@@ -218,6 +217,10 @@ export function createApp(deps: AppDependencies) {
   // Settings & retention transparency endpoint
   v1.get('/settings', requireParentAuth, (_req, res) => {
     res.json({
+      storage: {
+        driver: deps.repos.storageType,
+        persistent: deps.repos.storageType !== 'memory' || deps.env.MEMORY_PERSIST_PATH !== 'none',
+      },
       moderation: {
         stage1_classifier: stage1Classifier.name,
         stage2_provider: stage2Analyzer.provider,
