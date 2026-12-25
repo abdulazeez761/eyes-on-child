@@ -13,6 +13,7 @@ interface AuthContextValue {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  initialBackendOffline: boolean;
   login: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
   register: (
     email: string,
@@ -29,15 +30,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(() => getStoredUser());
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [initialBackendOffline, setInitialBackendOffline] = useState(false);
 
   useEffect(() => {
     let active = true;
     (async () => {
       if (getStoredRefreshToken()) {
-        const ok = await api.restoreSession();
-        if (active && ok) {
+        const outcome = await api.restoreSession();
+        if (active && (outcome === 'authenticated' || outcome === 'offline_with_session')) {
           setIsAuthenticated(true);
           setUser(getStoredUser());
+          setInitialBackendOffline(outcome === 'offline_with_session');
         }
       }
       if (active) setIsLoading(false);
@@ -46,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (active) {
         setUser(null);
         setIsAuthenticated(false);
+        setInitialBackendOffline(false);
       }
     });
     return () => {
@@ -58,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const res = await api.login({ email, password });
     setSession(res.access_token, res.refresh_token, res.user, rememberMe);
     setUser(res.user);
+    setInitialBackendOffline(false);
     setIsAuthenticated(true);
   };
 
@@ -70,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const res = await api.register({ email, password, full_name: fullName });
     setSession(res.access_token, res.refresh_token, res.user, rememberMe);
     setUser(res.user);
+    setInitialBackendOffline(false);
     setIsAuthenticated(true);
   };
 
@@ -80,11 +86,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     clearTokens();
     setUser(null);
+    setInitialBackendOffline(false);
     setIsAuthenticated(false);
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, isLoading, login, register, logout }}>
+    <AuthContext.Provider
+      value={{ user, isAuthenticated, isLoading, initialBackendOffline, login, register, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );

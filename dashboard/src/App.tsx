@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from './api/client';
+import { api, BackendUnavailableError } from './api/client';
 import type {
   AlertItem,
   ChildProfile,
@@ -35,7 +35,7 @@ function mergeNewestFirst<T>(
 }
 
 function DashboardShell() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, initialBackendOffline } = useAuth();
   const [section, setSection] = useState<NavSection>('overview');
   const [profiles, setProfiles] = useState<ChildProfile[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
@@ -50,7 +50,15 @@ function DashboardShell() {
   const [loadingMoreDetections, setLoadingMoreDetections] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [liveConnected, setLiveConnected] = useState(false);
+  const [backendOffline, setBackendOffline] = useState(initialBackendOffline);
+  const [streamEpoch, setStreamEpoch] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialBackendOffline) {
+      setBackendOffline(true);
+    }
+  }, [initialBackendOffline]);
 
   const refreshData = useCallback(
     async (resetPagination = false) => {
@@ -70,6 +78,7 @@ function DashboardShell() {
         setDevices(dRes.devices);
         setUsage(uRes);
         setInstalledApps(appsRes);
+        setBackendOffline(false);
 
         if (resetPagination) {
           setAlerts(aRes.alerts);
@@ -105,7 +114,12 @@ function DashboardShell() {
           }
         }
       } catch (err) {
-        setLoadError(err instanceof Error ? err.message : 'Could not load dashboard data.');
+        if (err instanceof BackendUnavailableError) {
+          setBackendOffline(true);
+          setLiveConnected(false);
+        } else {
+          setLoadError(err instanceof Error ? err.message : 'Could not load dashboard data.');
+        }
       } finally {
         setIsRefreshing(false);
       }
@@ -167,26 +181,69 @@ function DashboardShell() {
 
   // Real-time Server-Sent Events subscription + periodic fallback poll
   useEffect(() => {
-    if (!isAuthenticated) return;
-    const streamUrl = api.createStreamUrl();
+    if (!isAuthenticated || backendOffline) return;
+    let cancelled = false;
     let es: EventSource | null = null;
-    if (streamUrl && typeof EventSource !== 'undefined') {
+
+    void (async () => {
+      const streamUrl = await api.createFreshStreamUrl();
+      if (cancelled || !streamUrl || typeof EventSource === 'undefined') return;
       es = new EventSource(streamUrl);
-      es.addEventListener('connected', () => setLiveConnected(true));
+      es.addEventListener('connected', () => {
+        if (!cancelled) {
+          setLiveConnected(true);
+          setBackendOffline(false);
+        }
+      });
       es.addEventListener('alert_created', () => void refreshData(false));
       es.addEventListener('detection_moderated', () => void refreshData(false));
       es.addEventListener('device_heartbeat', () => void refreshData(false));
-      es.onerror = () => setLiveConnected(false);
-    }
+      es.onerror = () => {
+        if (cancelled) return;
+        setLiveConnected(false);
+        es?.close();
+        es = null;
+        void api.checkHealth().then((health) => {
+          if (cancelled) return;
+          if (!health) {
+            setBackendOffline(true);
+          } else {
+            // Backend is up (e.g., JWT rotated or brief blip): reconnect with fresh token
+            setStreamEpoch((n) => n + 1);
+          }
+        });
+      };
+    })();
+
     const timer = window.setInterval(() => {
       void refreshData(false);
     }, 15_000);
     return () => {
+      cancelled = true;
       es?.close();
       setLiveConnected(false);
       window.clearInterval(timer);
     };
-  }, [isAuthenticated, refreshData]);
+  }, [isAuthenticated, backendOffline, streamEpoch, refreshData]);
+
+  // Automatic backend availability watchdog: detects when the parent starts the backend again
+  useEffect(() => {
+    if (!isAuthenticated || !backendOffline) return;
+    let cancelled = false;
+    const probe = async () => {
+      const health = await api.checkHealth();
+      if (!cancelled && health?.status === 'ok') {
+        setBackendOffline(false);
+        setStreamEpoch((n) => n + 1);
+        void refreshData(false);
+      }
+    };
+    const timer = window.setInterval(() => void probe(), 3_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isAuthenticated, backendOffline, refreshData]);
 
   if (isLoading) {
     return (
@@ -208,8 +265,18 @@ function DashboardShell() {
       onSelect={setSection}
       unreadAlertsCount={unreadAlertsCount}
       liveConnected={liveConnected}
+      backendOffline={backendOffline}
+      onRetryConnection={() => {
+        void api.checkHealth().then((health) => {
+          if (health?.status === 'ok') {
+            setBackendOffline(false);
+            setStreamEpoch((n) => n + 1);
+            void refreshData(false);
+          }
+        });
+      }}
     >
-      {loadError && (
+      {loadError && !backendOffline && (
         <div className="mb-4 rounded-lg bg-rose-50 px-4 py-2 text-sm text-rose-700">{loadError}</div>
       )}
 

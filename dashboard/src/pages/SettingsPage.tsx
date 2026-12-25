@@ -47,6 +47,19 @@ export function SettingsPage() {
           <h3 className="text-sm font-semibold text-slate-900">AI Moderation Pipeline</h3>
           {settings ? (
             <dl className="mt-3 space-y-2 text-sm">
+              {settings.storage && (
+                <div className="flex justify-between">
+                  <dt className="text-slate-500">Database Storage</dt>
+                  <dd
+                    className={`font-mono text-xs font-semibold ${
+                      settings.storage.persistent ? 'text-emerald-700' : 'text-amber-700'
+                    }`}
+                  >
+                    {settings.storage.driver} (
+                    {settings.storage.persistent ? 'Persistent' : 'Ephemeral'})
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-slate-500">Stage 1 Fast Classifier</dt>
                 <dd className="font-mono text-xs text-slate-800">

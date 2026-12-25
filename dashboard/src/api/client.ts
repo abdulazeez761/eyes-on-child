@@ -3,11 +3,23 @@ import type {
   ChildProfile,
   ContentDetectionItem,
   Device,
+  HealthStatusResponse,
   InstalledAppsResponse,
   PlatformSettingsResponse,
   UsageSummaryResponse,
   User,
 } from './types';
+
+export class BackendUnavailableError extends Error {
+  readonly isNetworkError = true;
+  constructor(message = 'Backend server is currently offline or unreachable.') {
+    super(message);
+    this.name = 'BackendUnavailableError';
+  }
+}
+
+export type RefreshOutcome = 'refreshed' | 'unauthorized' | 'unavailable';
+export type RestoreSessionOutcome = 'authenticated' | 'offline_with_session' | 'unauthenticated';
 
 const API_BASE =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:4000/api/v1';
@@ -20,7 +32,7 @@ const REMEMBER_KEY = 'fg_parent_remember_me';
 let accessTokenMemory: string | null = null;
 // Single-flight promise prevents concurrent /auth/refresh calls (e.g. React StrictMode or Promise.all)
 // from replaying a rotated refresh token and tripping reuse detection.
-let inFlightRefresh: Promise<boolean> | null = null;
+let inFlightRefresh: Promise<RefreshOutcome> | null = null;
 const sessionExpiredListeners = new Set<() => void>();
 
 export function onSessionExpired(listener: () => void): () => void {
@@ -115,29 +127,34 @@ function isJwtStillValid(token: string, skewSeconds = 30): boolean {
   }
 }
 
-async function tryRefresh(): Promise<boolean> {
+async function tryRefresh(): Promise<RefreshOutcome> {
   if (inFlightRefresh) {
     return inFlightRefresh;
   }
-  inFlightRefresh = (async () => {
+  inFlightRefresh = (async (): Promise<RefreshOutcome> => {
     const refreshToken = getStoredRefreshToken();
-    if (!refreshToken) return false;
+    if (!refreshToken) return 'unauthorized';
     try {
       const res = await fetch(`${API_BASE}/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: refreshToken }),
       });
-      if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
         clearTokens();
         notifySessionExpired();
-        return false;
+        return 'unauthorized';
+      }
+      if (!res.ok) {
+        // Transient 5xx during backend restart: preserve stored session tokens
+        return 'unavailable';
       }
       const data = (await res.json()) as { access_token: string; refresh_token: string };
       updateTokens(data.access_token, data.refresh_token);
-      return true;
+      return 'refreshed';
     } catch {
-      return false;
+      // Backend is temporarily stopped or unreachable: never wipe the user's session
+      return 'unavailable';
     } finally {
       inFlightRefresh = null;
     }
@@ -145,13 +162,19 @@ async function tryRefresh(): Promise<boolean> {
   return inFlightRefresh;
 }
 
-async function restoreSession(): Promise<boolean> {
+async function restoreSession(): Promise<RestoreSessionOutcome> {
   const existingAccess = getStoredAccessToken();
   if (existingAccess && isJwtStillValid(existingAccess)) {
     accessTokenMemory = existingAccess;
-    return true;
+    return 'authenticated';
   }
-  return tryRefresh();
+  if (!getStoredRefreshToken()) {
+    return 'unauthenticated';
+  }
+  const outcome = await tryRefresh();
+  if (outcome === 'refreshed') return 'authenticated';
+  if (outcome === 'unavailable' && getStoredUser()) return 'offline_with_session';
+  return 'unauthenticated';
 }
 
 async function ensureFreshAccessToken(): Promise<string | null> {
@@ -161,8 +184,11 @@ async function ensureFreshAccessToken(): Promise<string | null> {
     return token;
   }
   if (getStoredRefreshToken()) {
-    const ok = await tryRefresh();
-    if (ok) return getStoredAccessToken();
+    const outcome = await tryRefresh();
+    if (outcome === 'refreshed') return getStoredAccessToken();
+    if (outcome === 'unavailable') {
+      throw new BackendUnavailableError();
+    }
   }
   return null;
 }
@@ -184,12 +210,24 @@ async function request<T>(path: string, init: RequestInit = {}, retry = true): P
     }
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  } catch {
+    throw new BackendUnavailableError();
+  }
+
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    throw new BackendUnavailableError(`Backend temporarily unavailable (${res.status}).`);
+  }
 
   if (res.status === 401 && retry && !path.startsWith('/auth/')) {
     const refreshed = await tryRefresh();
-    if (refreshed) {
+    if (refreshed === 'refreshed') {
       return request<T>(path, init, false);
+    }
+    if (refreshed === 'unavailable') {
+      throw new BackendUnavailableError();
     }
     clearTokens();
     notifySessionExpired();
@@ -285,6 +323,20 @@ export const api = {
       body: JSON.stringify({ password }),
     });
   },
+  async checkHealth(): Promise<HealthStatusResponse | null> {
+    try {
+      const res = await fetch(`${API_BASE}/health`, { cache: 'no-store' });
+      if (!res.ok) return null;
+      return (await res.json()) as HealthStatusResponse;
+    } catch {
+      return null;
+    }
+  },
+  async createFreshStreamUrl(): Promise<string | null> {
+    const token = await ensureFreshAccessToken().catch(() => null);
+    if (!token) return null;
+    return `${API_BASE}/stream?token=${encodeURIComponent(token)}`;
+  },
   createStreamUrl(): string | null {
     const token = getStoredAccessToken();
     if (!token) return null;
@@ -316,9 +368,19 @@ export const api = {
       return fetch(`${API_BASE}/media/screenshots/${encodeURIComponent(mediaRef)}`, { headers });
     };
     const token = await ensureFreshAccessToken();
-    let res = await doFetch(token);
-    if (res.status === 401 && (await tryRefresh())) {
-      res = await doFetch(getStoredAccessToken());
+    let res: Response;
+    try {
+      res = await doFetch(token);
+    } catch {
+      throw new BackendUnavailableError();
+    }
+    if (res.status === 401) {
+      const refreshed = await tryRefresh();
+      if (refreshed === 'refreshed') {
+        res = await doFetch(getStoredAccessToken());
+      } else if (refreshed === 'unavailable') {
+        throw new BackendUnavailableError();
+      }
     }
     if (res.status === 401) {
       clearTokens();

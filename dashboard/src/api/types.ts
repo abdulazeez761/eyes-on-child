@@ -93,7 +93,18 @@ export interface AlertItem {
   acknowledged_at?: string | null;
 }
 
+export interface HealthStatusResponse {
+  status: string;
+  storage: string;
+  persistent?: boolean;
+  uptime_seconds: number;
+}
+
 export interface PlatformSettingsResponse {
+  storage?: {
+    driver: string;
+    persistent: boolean;
+  };
   moderation: {
     stage1_classifier: string;
     stage2_provider: string;

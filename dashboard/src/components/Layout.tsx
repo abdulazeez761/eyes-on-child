@@ -34,12 +34,16 @@ export function Layout({
   onSelect,
   unreadAlertsCount = 0,
   liveConnected = false,
+  backendOffline = false,
+  onRetryConnection,
   children,
 }: {
   active: NavSection;
   onSelect: (section: NavSection) => void;
   unreadAlertsCount?: number;
   liveConnected?: boolean;
+  backendOffline?: boolean;
+  onRetryConnection?: () => void;
   children: ReactNode;
 }) {
   const { user, logout } = useAuth();
@@ -53,8 +57,16 @@ export function Layout({
             <div className="text-sm font-bold text-slate-900">FamilyGuard</div>
             <div className="text-xs text-slate-500">
               Parent Safety Platform •{' '}
-              <span className={liveConnected ? 'text-emerald-600' : 'text-slate-400'}>
-                {liveConnected ? 'Live' : 'Sync'}
+              <span
+                className={
+                  backendOffline
+                    ? 'font-medium text-amber-600'
+                    : liveConnected
+                      ? 'text-emerald-600'
+                      : 'text-slate-400'
+                }
+              >
+                {backendOffline ? 'Offline' : liveConnected ? 'Live' : 'Connecting…'}
               </span>
             </div>
           </div>
@@ -115,7 +127,27 @@ export function Layout({
             ))}
           </select>
         </header>
-        <div className="mx-auto max-w-6xl p-6">{children}</div>
+        <div className="mx-auto max-w-6xl p-6">
+          {backendOffline && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <span>
+                <strong>Backend server is offline.</strong> Your data is safely persisted on disk and
+                your session is preserved. Waiting for the backend to start — reconnecting
+                automatically…
+              </span>
+              {onRetryConnection && (
+                <button
+                  type="button"
+                  onClick={onRetryConnection}
+                  className="rounded-md bg-amber-600 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-700"
+                >
+                  Retry Now
+                </button>
+              )}
+            </div>
+          )}
+          {children}
+        </div>
       </main>
     </div>
   );
